@@ -5,6 +5,7 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node servidor/servidor.js",
+    "demo": "node ejemplos/demo.js",
     "test": "node --test"
   }
 }

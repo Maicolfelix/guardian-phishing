@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "servidor": { "type": "string", "description": "Dirección del panel de TI, por ejemplo https://guardian.miempresa.com" },
+    "clave": { "type": "string", "description": "claveExtension que genera el servidor" },
+    "usuario": { "type": "string", "description": "Correo del empleado. Si falta, se usa la cuenta del navegador." }
+  }
+}

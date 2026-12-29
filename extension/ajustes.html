@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conectar con el panel de TI</title>
+  <link rel="icon" href="icono.png">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="ajustes.js"></script>
+</head>
+<body>
+  <main class="ajustes">
+    <section class="intenso">
+      <h1>Una letra cambiada basta para robar una clave</h1>
+      <p class="direccion">micros<mark>0</mark>ft.com</p>
+      <p>Esta extensión compara cada dirección con la real y te avisa antes de que escribas algo.</p>
+    </section>
+    <section class="neutro">
+    <h2>Conectar con el panel de TI</h2>
+    <p id="intro">Pídele a TI la dirección del panel y la clave de la extensión.</p>
+    <form id="formulario">
+      <label>Dirección del panel<input name="servidor" type="url" placeholder="https://guardian.miempresa.com" required></label>
+      <label>Clave de la extensión<input name="clave" autocomplete="off" spellcheck="false" required></label>
+      <label>Tu correo de la empresa<input name="usuario" type="email" required></label>
+      <div><button class="principal">Conectar</button></div>
+      <p id="mensaje" role="status"></p>
+    </form>
+    </section>
+  </main>
+</body>
+</html>

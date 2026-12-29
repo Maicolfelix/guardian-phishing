@@ -1,0 +1,80 @@
+# Guardián contra phishing
+
+Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa dependencias: solo necesita Node 22.13 o superior.
+
+![Aviso que ve el empleado](docs/aviso.png)
+
+**Al empleado:**
+- Le avisa si entra a un sitio que imita a otro (`micros0ft-login.com`) y le marca las letras falsas.
+- Le cierra la página si escribe su clave corporativa en un sitio no autorizado.
+- Le permite reportar un sitio desde el botón de la extensión, o un enlace con clic derecho, sin abrirlo.
+
+**A TI:** le muestra qué claves hay que cambiar y qué sitios falta revisar. Un clic bloquea un sitio en todos los equipos en cerca de un minuto.
+
+![Panel de TI](docs/panel.png)
+
+## Ejemplos
+
+**Demostración completa**, con sitios falsos inofensivos que solo existen en tu equipo:
+
+```
+npm run demo
+```
+
+Abre http://localhost:9990 y sigue la guía: cinco pasos para ver el aviso, el reporte, la alerta de clave y el bloqueo.
+
+**Solo el detector**, desde la consola y sin instalar nada:
+
+```
+$ node ejemplos/revisar.js micros0ft-login.com bancolombia.com
+sospechoso  micros[0]ft[-login].com              Se parece a microsoft, pero su dirección real es microsoft.com.
+ok          bancolombia.com
+```
+
+**[Cómo funciona por dentro](docs/como-funciona.md)**: qué trucos detecta, cómo protege la clave sin guardarla y cómo usar el detector en otro proyecto.
+
+## Usarlo con los datos de tu empresa
+
+1. Edita `servidor/empresa.json` (ver abajo).
+2. Ejecuta `npm start` y abre http://127.0.0.1:8787. El usuario es `ti` y la clave es `clavePanel`, en `servidor/datos/secretos.json`.
+3. En `edge://extensions` o `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona la carpeta `extension`.
+4. En la página que se abre, escribe `http://127.0.0.1:8787`, la `claveExtension` del mismo archivo y tu correo.
+
+La protección de la clave empieza cuando la persona vuelve a iniciar sesión en su cuenta de la empresa: ahí la extensión aprende a reconocerla.
+
+## `servidor/empresa.json`
+
+| Campo | Qué es |
+|---|---|
+| `empresa`, `correo` | Nombre y dominio de correo de la empresa. |
+| `acceso` | Únicos sitios donde se puede escribir la clave corporativa. |
+| `cambiarClave` | Página oficial para cambiarla. |
+| `marcas` | Nombres que suelen imitar, con sus dominios reales. Agrega bancos y proveedores. |
+| `confiables` | Servicios que usan el nombre de la empresa en su dirección, como `miempresa.slack.com`. |
+
+Reinicia el servidor después de cambiarlo.
+
+## Llevarlo a una empresa
+
+- Pon el servidor detrás de HTTPS y solo dentro de la red o VPN. Variables: `HOST`, `PUERTO` y `DATOS`. La extensión no acepta `http://`, salvo en el mismo equipo.
+- Publica la extensión como privada en Chrome Web Store o Edge Add-ons e instálala con la política `ExtensionInstallForcelist`.
+- Envía la configuración por política (`3rdparty` → `extensions` → ID → `policy`), con los campos de `extension/politica.json`. Así nadie tiene que escribir nada.
+- Avísales a los empleados qué registra la herramienta antes de instalarla.
+
+## Privacidad
+
+- No guarda el historial. Al panel solo llegan los reportes y los sitios que dispararon una alerta, sin los parámetros de la dirección.
+- La clave nunca sale del equipo ni se guarda. Queda una huella PBKDF2 que solo sirve para compararla.
+- El servidor consulta la antigüedad de los dominios reportados en los registros públicos (RDAP). Envía solo el dominio. Se apaga con `SIN_RDAP=1`.
+
+## Límites conocidos
+
+- No cubre celulares ni programas distintos al navegador. Ahí hacen falta un filtro DNS y passkeys.
+- Detecta imitaciones de las marcas de la lista. Un sitio falso con un nombre cualquiera solo se detiene si alguien lo reporta o si alguien escribe la clave corporativa en él.
+- La alerta de clave llega cuando ya se escribió, y un sitio malicioso pudo capturarla. Por eso siempre pide cambiarla.
+- Las terminaciones `.co`, `.mx` y `.es` no publican la fecha de registro.
+- El panel tiene una sola clave compartida, sin usuarios separados.
+
+## Pruebas
+
+`npm test`
