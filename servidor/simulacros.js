@@ -1,22 +1,11 @@
 import { carta, explicar } from './carta.js';
-import { avisar, boton, hace, hacerCon, pedir } from './comun.js';
+import { alEnviar, boton, cabecera, campo, entrada, hace, hacerCon, pedir, refrescarCada } from './comun.js';
 import { el } from './dom.js';
 
 const hacer = hacerCon(() => actualizar());
 const por = (n, de) => (de ? Math.round((n / de) * 100) : 0);
 const personas = (n) => `${n} ${n === 1 ? 'persona' : 'personas'}`;
 let datos, anterior = '', formulario, ajustes;
-
-const campo = (texto, control, ayuda) => el('label', {}, texto, control, ayuda && el('small', {}, ayuda));
-const entrada = (propiedades) => el('input', { required: true, autocomplete: 'off', spellcheck: false, ...propiedades });
-
-// Mientras responde el servidor el botón queda apagado, para no enviar dos veces.
-const alEnviar = (tarea) => async (e) => {
-  e.preventDefault();
-  e.submitter.disabled = true;
-  await tarea();
-  e.submitter.disabled = false;
-};
 
 // Los formularios se crean una sola vez: cuando la página se redibuja no se pierde lo escrito.
 function crearFormulario() {
@@ -109,7 +98,6 @@ async function actualizar() {
   const texto = JSON.stringify(datos);
   if (texto === anterior) return;
   anterior = texto;
-  document.getElementById('empresa').textContent = `Guardián de ${datos.empresa}`;
   ajustes ??= crearAjustes();
   formulario ??= crearFormulario();
   const [ultimo, previo] = datos.simulacros;
@@ -138,6 +126,5 @@ async function actualizar() {
   if (foco && foco !== document.body && foco.isConnected) foco.focus();
 }
 
-const refrescar = () => actualizar().catch(() => avisar('No hay conexión con el servidor. Se reintenta cada 5 segundos.', true));
-refrescar();
-setInterval(refrescar, 5000);
+await cabecera();
+refrescarCada(5, actualizar);

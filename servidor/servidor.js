@@ -1,13 +1,15 @@
 // Servidor del panel de TI. Sin dependencias: http y sqlite vienen con Node.
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analizar, dominioBase, esDe, limpiarUrl } from '../extension/detector.js';
 import { crearTablas, vigilar } from './vigilante.js';
 import { abrirCorreo } from './correo.js';
 import * as simulador from './simulador.js';
+import * as acceso from './acceso.js';
+import * as verificacion from './verificacion.js';
 import { PRUEBA, crearTablas as crearTablasChat, despachar, enviar, servicioDe } from './chat.js';
 
 const AQUI = import.meta.dirname;
@@ -53,10 +55,10 @@ db.exec(`
 crearTablas(db);
 crearTablasChat(db);
 simulador.crearTablas(db);
+acceso.crearTablas(db);
+verificacion.crearTablas(db);
 
-class ErrorHttp extends Error {
-  constructor(estado, mensaje) { super(mensaje); this.estado = estado; }
-}
+const { ErrorHttp, iguales } = acceso;
 
 const oficiales = [...empresa.marcas.flatMap((m) => m.dominios), ...empresa.confiables, ...empresa.acceso];
 const enLista = (lista) => db.prepare('SELECT dominio FROM decisiones WHERE lista = ?').all(lista).map((f) => f.dominio);
@@ -161,7 +163,7 @@ const exigirCorreo = () => { if (!secretos.correo) throw new ErrorHttp(409, 'Pri
 
 function verSimulacros() {
   const { clave, ...correo } = secretos.correo ?? {};
-  return { empresa: empresa.empresa, dominio: empresa.correo, correo: secretos.correo && correo, enviando: envio.enviando, error: envio.error, plantillas: simulador.plantillas, simulacros: simulador.resultados(db) };
+  return { dominio: empresa.correo, correo: secretos.correo && correo, enviando: envio.enviando, error: envio.error, plantillas: simulador.plantillas, simulacros: simulador.resultados(db) };
 }
 
 function verLeccion(ficha) {
@@ -249,7 +251,6 @@ function resumen() {
     ...analizar(`https://${v.dominio}/`, base), real: v.original,
   }));
   return {
-    empresa: empresa.empresa,
     vigilante: {
       ...vigilancia,
       revisiones: (empresa.vigilar ?? []).map((original) => ({ original, ...db.prepare('SELECT fecha, probados FROM revisiones WHERE original = ?').get(original) })),
@@ -270,16 +271,34 @@ function resumen() {
   };
 }
 
-const sha = (t) => createHash('sha256').update(t).digest();
-const coincide = (recibida, esperada) => timingSafeEqual(sha(recibida), sha(esperada));
+// ---------- Permisos ----------
 
 function exigirExtension(req) {
-  if (!coincide(req.headers.authorization ?? '', `Bearer ${secretos.claveExtension}`)) throw new ErrorHttp(401, 'Clave de extensión incorrecta');
+  if (!iguales(req.headers.authorization ?? '', `Bearer ${secretos.claveExtension}`)) throw new ErrorHttp(401, 'Clave de extensión incorrecta');
 }
-function exigirPanel(req) {
-  const [, codigo = ''] = (req.headers.authorization ?? '').split(' ');
-  const clave = Buffer.from(codigo, 'base64').toString().split(':').slice(1).join(':');
-  if (!coincide(clave, secretos.clavePanel)) throw new ErrorHttp(401, 'Clave del panel incorrecta');
+// Devuelven a la persona, y así cada acción sabe quién la hizo.
+const exigirSesion = (req) => acceso.quienEs(db, req);
+const exigirPermiso = (permiso, para) => (req) => {
+  const quien = exigirSesion(req);
+  if (!quien[permiso]) throw new ErrorHttp(403, `Tu cuenta no tiene permiso para ${para}. Pídeselo a TI.`);
+  return quien;
+};
+const exigirPanel = exigirPermiso('ti', 'administrar el panel');
+const exigirPagos = exigirPermiso('pagos', 'ver los pagos');
+
+async function entrar(res, correo) {
+  acceso.abrirSesion(res, await correo);
+}
+
+async function entrarConServidor(datos) {
+  if (!iguales(datos.clavePanel ?? '', secretos.clavePanel)) throw new ErrorHttp(403, 'Esa no es la clave del servidor. Es clavePanel, en secretos.json.');
+  return acceso.entrarConServidor(db, datos, empresa.correo);
+}
+
+// Aprobar pide la clave otra vez: una sesión abierta en un equipo sin nadie no alcanza.
+async function decidirCon(decidir, quien, datos) {
+  if (datos.aprobar) await acceso.comprobarClave(db, quien.correo, datos.clave);
+  decidir(db, quien, datos);
 }
 
 async function leerJson(req, maximo = 10_000) {
@@ -293,26 +312,56 @@ async function leerJson(req, maximo = 10_000) {
   try { return Object(JSON.parse(texto)); } catch { throw new ErrorHttp(400, 'JSON inválido'); }
 }
 
-// La lección la abre cualquier empleado desde su correo: no lleva datos de la empresa ni pide nada.
+// Las páginas y sus programas no llevan datos de la empresa: los datos llegan por /api, que sí revisa quién los pide.
 const publico = () => {};
+const pagina = (titulo, programa, barra = true) => () => ({ tipo: 'text/html', cuerpo: `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${titulo}</title>
+  <link rel="icon" href="/icono.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <script type="module" src="/${programa}.js"></script>
+</head>
+<body>
+  ${barra ? '<header class="barra"><div class="ancho"><strong><img src="/icono.png" alt=""><span id="empresa">Guardián</span></strong><nav id="menu"></nav></div></header>' : ''}
+  <main id="contenido"></main>
+  <p class="mensaje" id="mensaje" role="status"></p>
+</body>
+</html>` });
 const archivo = (ruta, tipo) => () => ({ tipo, cuerpo: readFileSync(join(AQUI, ruta)) });
 
 // ponytail: sin límite de peticiones. Agregarlo si el servidor se expone fuera de la red o VPN de la empresa.
 const rutas = {
   'GET /api/config': [exigirExtension, configExtension],
   'POST /api/eventos': [exigirExtension, async (req) => guardarEvento(await leerJson(req))],
-  'GET /': [exigirPanel, archivo('panel.html', 'text/html')],
-  'GET /panel.js': [exigirPanel, archivo('panel.js', 'text/javascript')],
-  'GET /comun.js': [exigirPanel, archivo('comun.js', 'text/javascript')],
-  'GET /simulacros': [exigirPanel, archivo('simulacros.html', 'text/html')],
-  'GET /simulacros.js': [exigirPanel, archivo('simulacros.js', 'text/javascript')],
-  'GET /s/': [publico, archivo('leccion.html', 'text/html')],
-  'GET /leccion.js': [publico, archivo('leccion.js', 'text/javascript')],
-  'GET /carta.js': [publico, archivo('carta.js', 'text/javascript')],
+  'GET /': [publico, archivo('panel.html', 'text/html')],
+  'GET /simulacros': [publico, pagina('Simulacros de phishing', 'simulacros')],
+  'GET /pagos': [publico, pagina('Verificación de pagos', 'pagos')],
+  'GET /usuarios': [publico, pagina('Usuarios', 'usuarios')],
+  'GET /ingresar': [publico, pagina('Entrar al Guardián', 'ingresar', false)],
+  'GET /s/': [publico, pagina('Correo de práctica', 'leccion', false)],
+  ...Object.fromEntries(['panel', 'comun', 'simulacros', 'pagos', 'usuarios', 'ingresar', 'leccion', 'carta'].map((f) => [`GET /${f}.js`, [publico, archivo(`${f}.js`, 'text/javascript')]])),
   'GET /detector.js': [publico, archivo('../extension/detector.js', 'text/javascript')],
   'GET /icono.png': [publico, archivo('../extension/icono.png', 'image/png')],
   'GET /dom.js': [publico, archivo('../extension/dom.js', 'text/javascript')],
   'GET /estilo.css': [publico, archivo('../extension/estilo.css', 'text/css')],
+  'GET /api/ingreso': [publico, () => ({ empresa: empresa.empresa, dominio: empresa.correo, primera: !acceso.hayUsuarios(db) })],
+  'POST /api/ingreso': [publico, async (req, _url, _quien, res) => { const d = await leerJson(req); await entrar(res, (await acceso.comprobarClave(db, d.correo, d.clave)).correo); }],
+  'POST /api/ingreso/invitacion': [publico, async (req, _url, _quien, res) => entrar(res, acceso.aceptarInvitacion(db, await leerJson(req)))],
+  'POST /api/ingreso/servidor': [publico, async (req, _url, _quien, res) => entrar(res, entrarConServidor(await leerJson(req)))],
+  'POST /api/salir': [publico, async (req, _url, _quien, res) => { await leerJson(req); acceso.cerrarSesion(req, res); }],
+  'GET /api/yo': [exigirSesion, (_req, _url, { correo, nombre, ti, pagos }) => ({ empresa: empresa.empresa, dominio: empresa.correo, correo, nombre, ti, pagos })],
+  'GET /api/usuarios': [exigirPanel, () => acceso.verUsuarios(db)],
+  'POST /api/usuarios': [exigirPanel, async (req, _url, quien) => acceso.guardarUsuario(db, quien, await leerJson(req), empresa.correo)],
+  'POST /api/usuarios/invitacion': [exigirPanel, async (req, _url, quien) => acceso.invitar(db, quien, (await leerJson(req)).correo)],
+  'GET /api/pagos': [exigirPagos, (_req, _url, quien) => verificacion.ver(db, quien, empresa)],
+  'POST /api/pagos': [exigirPagos, async (req, _url, quien) => verificacion.registrar(db, quien, await leerJson(req))],
+  'POST /api/pagos/llamada': [exigirPagos, async (req, _url, quien) => verificacion.llamar(db, quien, await leerJson(req))],
+  'POST /api/pagos/decision': [exigirPagos, async (req, _url, quien) => decidirCon(verificacion.decidir, quien, await leerJson(req))],
+  'POST /api/pagos/telefono': [exigirPagos, async (req, _url, quien) => verificacion.proponerContacto(db, quien, await leerJson(req))],
+  'POST /api/pagos/telefono/decision': [exigirPagos, async (req, _url, quien) => decidirCon(verificacion.decidirContacto, quien, await leerJson(req))],
   'GET /api/resumen': [exigirPanel, resumen],
   'GET /api/caso': [exigirPanel, (_, url) => db.prepare('SELECT tipo, url, usuario, fecha FROM eventos WHERE dominio = ? ORDER BY fecha DESC LIMIT 50').all(url.searchParams.get('dominio') ?? '')],
   'POST /api/decisiones': [exigirPanel, async (req) => { decidir(await leerJson(req)); }],
@@ -347,20 +396,18 @@ const servidor = createServer(async (req, res) => {
     const ruta = rutas[`${req.method} ${url.pathname.replace(/^\/s\/[\w-]+$/, '/s/')}`];
     if (!ruta) throw new ErrorHttp(404, 'No existe');
     const [exigir, atender] = ruta;
-    exigir(req);
-    const r = await atender(req, url);
+    const r = await atender(req, url, exigir(req), res);
     if (r?.cuerpo) return res.setHeader('Content-Type', r.tipo.startsWith('image/') ? r.tipo : `${r.tipo}; charset=utf-8`).end(r.cuerpo);
     res.setHeader('Content-Type', 'application/json').end(JSON.stringify(r ?? { ok: true }));
   } catch (e) {
     if (!e.estado) console.error(e);
-    if (e.estado === 401 && !req.url.startsWith('/api/')) res.setHeader('WWW-Authenticate', 'Basic realm="Panel de TI", charset="UTF-8"');
     res.writeHead(e.estado ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: e.estado ? e.message : 'Error interno' }));
   }
 });
 
 servidor.listen(PUERTO, HOST, () => {
-  console.log(`Panel de TI: http://${HOST}:${servidor.address().port}  (usuario: ti)`);
-  console.log(`Las claves del panel y de la extensión están en ${rutaSecretos}`);
+  console.log(`Panel: http://${HOST}:${servidor.address().port}`);
+  console.log(`${acceso.hayUsuarios(db) ? 'La clave de la extensión está' : 'Para crear la primera cuenta usa clavePanel. Está'} en ${rutaSecretos}`);
   avisarChat();
   setInterval(avisarChat, 60_000); // reintenta lo que no salió
   vigilarTodo();

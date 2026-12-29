@@ -1,4 +1,4 @@
-import { avisar, boton, hace, hacerCon, pedir } from './comun.js';
+import { boton, cabecera, hace, hacerCon, pedir, refrescarCada } from './comun.js';
 import { direccion, el } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -149,7 +149,6 @@ async function actualizar() {
   const texto = JSON.stringify(datos);
   if (texto === anterior) return;
   anterior = texto;
-  $('empresa').textContent = `Guardián de ${datos.empresa}`;
   // Primero lo más riesgoso: donde alguien ya entró, y después las imitaciones.
   const [primero, ...resto] = datos.pendientes.sort((a, b) => b.siguieron - a.siguieron || !!b.real - !!a.real);
   const total = datos.pendientes.length;
@@ -179,6 +178,5 @@ $('manual').addEventListener('submit', async (e) => {
   if (await bloquear($('dominio').value.trim())) $('dominio').value = '';
 });
 
-const refrescar = () => actualizar().catch(() => avisar('No hay conexión con el servidor. Se reintenta cada 15 segundos.', true));
-refrescar();
-setInterval(refrescar, 15000);
+await cabecera();
+refrescarCada(15, actualizar);

@@ -50,6 +50,7 @@ button:disabled { opacity: .6; cursor: default; }
 .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 label { display: block; font-weight: 600; font-size: 15px; }
+label small { display: block; margin-top: 6px; font-weight: 400; font-size: 14px; color: var(--suave); }
 input, select, textarea { width: 100%; font: 16px/1.3 var(--texto); padding: 11px 14px; border: 2px solid #8a95bd; border-radius: 8px; background: var(--papel); color: var(--tinta); }
 input:focus, select:focus, textarea:focus { border-color: var(--azul); outline: none; box-shadow: 0 0 0 3px rgb(43 68 240 / .25); }
 
@@ -66,7 +67,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--azul); outline: 
 .barra .ancho { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; padding-block: 14px; }
 .barra strong { font: 700 19px/1.2 var(--titulos); display: flex; align-items: center; gap: 12px; }
 .barra img { width: 34px; height: 34px; }
-.barra form { display: flex; gap: 8px; flex: 0 1 430px; }
+.barra form { display: flex; gap: 8px; flex: 0 1 340px; }
 .barra input { border-color: transparent; padding-block: 9px; }
 .barra button { padding-block: 9px; white-space: nowrap; }
 
@@ -74,6 +75,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--azul); outline: 
 .barra nav a { padding: 8px 14px; border-radius: 8px; font-weight: 600; text-decoration: none; }
 .barra nav a:hover { background: rgb(255 255 255 / .14); }
 .barra nav a[aria-current] { background: #fff; color: var(--azul-oscuro); }
+
+.yo { display: flex; align-items: center; gap: 4px; font-size: 15px; }
+.yo button { font-size: 15px; }
 
 .urgente { background: var(--carmesi); color: #fff; padding-block: 26px; }
 .urgente h2 { font-size: 26px; margin-bottom: 6px; }
@@ -111,7 +115,6 @@ th, td { padding: 8px 18px 8px 0; border-bottom: 1px solid color-mix(in srgb, cu
 .columnas form { display: grid; gap: 12px; justify-items: start; }
 .columnas label { width: 100%; }
 .columnas label :is(input, select, textarea) { margin-top: 6px; }
-.columnas label small { display: block; margin-top: 6px; font-weight: 400; font-size: 14px; color: var(--suave); }
 .columnas form details { margin-top: 2px; }
 .pasos { display: grid; gap: 10px; margin-top: 10px; font-size: 15px; }
 .decidido { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--linea); }
@@ -183,6 +186,34 @@ th, td { padding: 8px 18px 8px 0; border-bottom: 1px solid color-mix(in srgb, cu
 .leccion .pasos { font-size: 18px; gap: 14px; margin: 0; }
 .leccion .acciones { margin-top: 28px; }
 @media (max-width: 760px) { .leccion > div:not(.acciones), .columnas form.enlinea { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+
+/* ---------- Pagos y usuarios ---------- */
+.tarea { display: grid; gap: 14px; justify-items: start; }
+.tarea h1 { font-size: clamp(30px, 4.4vw, 50px); margin: 0; }
+.tarea .asunto { font-size: 21px; }
+.tarea > details { margin-top: 0; }
+.dato { text-decoration: none; max-width: 100%; font-weight: 600; --largo: 14; }
+.destacado .dato { font-size: clamp(28px, calc(min(100vw - 56px, 1100px) / (var(--largo) * .61)), 72px); margin: 4px 0; }
+.caso .dato { font-size: 26px; margin-block: 8px; }
+.tramite { display: grid; gap: 16px; justify-items: start; width: 100%; max-width: 520px; margin-top: 12px; }
+.tramite label { width: 100%; }
+.tramite input { margin-top: 6px; }
+.tramite .acciones { margin-top: 4px; }
+.recorrido { margin: 12px 0 0; padding-left: 1.4em; display: grid; gap: 10px; font-size: 15px; }
+.recorrido small { display: block; font-size: 14px; }
+.pasado .recorrido small, .caso .recorrido small { color: var(--suave); }
+.pasado p.direccion { font-size: 16px; color: inherit; }
+.pasado details { margin-top: 8px; }
+.estado { color: var(--suave); }
+.estado.aprobado { color: var(--verde); }
+.estado.fraude, .estado.rechazado { color: var(--carmesi); }
+.par { display: grid; grid-template-columns: 1fr 110px; gap: 12px; width: 100%; }
+.permisos { grid-template-columns: 1fr 1fr; margin-top: 16px; }
+.permisos .acciones { grid-column: 1 / 3; margin: 0; }
+.invitacion { margin-top: 26px; display: grid; gap: 12px; max-width: 760px; }
+.invitacion input { flex: 1 1 320px; width: auto; font-family: var(--direccion); font-size: 14px; }
+.intenso .invitacion .acciones { margin: 0; }
+@media (max-width: 760px) { .columnas .permisos { grid-template-columns: minmax(0, 1fr); } .permisos .acciones { grid-column: 1; } }
 
 /* ---------- Aviso a pantalla completa ---------- */
 .aviso { min-height: 100vh; display: grid; align-content: center; }

@@ -10,7 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { crearBuzon } from '../ejemplos/buzon.js';
 
 const datos = mkdtempSync(join(tmpdir(), 'guardian-'));
-let proceso, base, extension, panel;
+let proceso, base, extension, panel, clavePanel;
+const CLAVE = 'una frase de prueba';
 
 // Slack de mentira: el servidor de prueba manda aquí lo que iría a hooks.slack.com.
 const slack = { recibidos: [], estado: 200 };
@@ -30,7 +31,8 @@ before(async () => {
   base = String(linea).match(/http:\/\/[\d.:]+/)[0];
   const s = JSON.parse(readFileSync(join(datos, 'secretos.json')));
   extension = `Bearer ${s.claveExtension}`;
-  panel = `Basic ${Buffer.from(`ti:${s.clavePanel}`).toString('base64')}`;
+  clavePanel = s.clavePanel;
+  panel = await entrar('/api/ingreso/servidor', { clavePanel, correo: 'ti@miempresa.com', nombre: 'Persona de TI', clave: CLAVE });
 });
 after(async () => {
   proceso.kill();
@@ -39,10 +41,12 @@ after(async () => {
   rmSync(datos, { recursive: true, force: true });
 });
 
-const pedir = async (ruta, authorization, cuerpo, tipo = 'application/json') => {
-  const r = await fetch(base + ruta, { method: cuerpo ? 'POST' : 'GET', headers: { ...(authorization && { authorization }), ...(cuerpo && { 'content-type': tipo }) }, body: cuerpo && JSON.stringify(cuerpo) });
-  return { estado: r.status, datos: await r.json().catch(() => null) };
+// Cada petición va con la clave de la extensión o con la sesión de una persona.
+const pedir = async (ruta, permiso, cuerpo, tipo = 'application/json') => {
+  const r = await fetch(base + ruta, { method: cuerpo ? 'POST' : 'GET', headers: { ...(permiso && { [/^(Bearer|Basic) /.test(permiso) ? 'authorization' : 'cookie']: permiso }), ...(cuerpo && { 'content-type': tipo }) }, body: cuerpo && JSON.stringify(cuerpo) });
+  return { estado: r.status, datos: await r.json().catch(() => null), galleta: r.headers.get('set-cookie') };
 };
+const entrar = async (ruta, cuerpo) => (await pedir(ruta, undefined, cuerpo)).galleta?.split(';')[0];
 const evento = (tipo, url, usuario = 'ana', id = crypto.randomUUID()) => pedir('/api/eventos', extension, { id, tipo, url, usuario });
 
 test('cada clave abre solo su parte', async () => {
@@ -51,6 +55,7 @@ test('cada clave abre solo su parte', async () => {
   assert.equal((await pedir('/api/config', panel)).estado, 401);
   assert.equal((await pedir('/api/eventos', undefined, { tipo: 'reporte' })).estado, 401);
   assert.equal((await pedir('/api/config', extension)).estado, 200);
+  assert.equal((await pedir('/api/resumen', `Basic ${btoa(`ti:${clavePanel}`)}`)).estado, 401, 'la clave compartida ya no abre el panel');
 });
 
 test('rechaza entradas inválidas y formularios de otros sitios', async () => {
@@ -191,4 +196,62 @@ test('simulacro completo: envía, enseña y cuenta sin guardar quién fue', asyn
   const resumen = (await pedir('/api/resumen', panel)).datos;
   assert.equal(resumen.pendientes.length, casos, 'el simulacro reportado no crea un caso');
   assert.ok(!JSON.stringify(resumen).includes('persona1@'));
+});
+
+test('usuarios: cada quien elige su clave, y los permisos y bloqueos valen de inmediato', async () => {
+  assert.match((await pedir('/api/ingreso', undefined, { correo: 'ti@miempresa.com', clave: CLAVE })).galleta, /^__Host-sesion=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
+  assert.equal((await pedir('/api/ingreso/servidor', undefined, { clavePanel: 'x', correo: 'intruso@miempresa.com', nombre: 'Intruso', clave: CLAVE })).estado, 403);
+  const crear = (datos, quien = panel) => pedir('/api/usuarios', quien, { nuevo: true, nombre: 'Laura Ruiz', correo: 'laura@miempresa.com', pagos: 1, ...datos });
+  assert.equal((await crear({ correo: 'laura@gmail.com' })).estado, 400);
+  assert.equal((await crear({ pagos: 7 })).estado, 400);
+  assert.equal((await crear({})).estado, 200);
+  assert.equal((await crear({ pagos: 2 })).estado, 409, 'crear no cambia una cuenta que ya existe');
+  assert.equal((await pedir('/api/ingreso', undefined, { correo: 'laura@miempresa.com', clave: '' })).estado, 403, 'sin clave elegida no se entra');
+
+  const { codigo } = (await pedir('/api/usuarios/invitacion', panel, { correo: 'laura@miempresa.com' })).datos;
+  assert.equal((await pedir('/api/ingreso/invitacion', undefined, { codigo, clave: 'corta' })).estado, 400);
+  assert.equal((await pedir('/api/ingreso/invitacion', undefined, { codigo, clave: 'laura-laura-laura' })).estado, 400);
+  // Dos personas usan la misma invitación a la vez: entra una sola.
+  const usos = await Promise.all([1, 2].map((n) => pedir('/api/ingreso/invitacion', undefined, { codigo, clave: `${CLAVE} ${n}` })));
+  assert.deepEqual(usos.map((u) => u.estado).sort(), [200, 410]);
+  const laura = usos.find((u) => u.estado === 200).galleta.split(';')[0];
+
+  assert.equal((await pedir('/api/yo', laura)).datos.nombre, 'Laura Ruiz');
+  assert.equal((await pedir('/api/pagos', laura)).estado, 200);
+  for (const ruta of ['/api/resumen', '/api/usuarios', '/api/simulacros']) assert.equal((await pedir(ruta, laura)).estado, 403, ruta);
+  assert.equal((await crear({ correo: 'otra@miempresa.com' }, laura)).estado, 403);
+  assert.equal((await pedir('/api/pagos', panel)).estado, 403, 'TI no ve los pagos si nadie le dio permiso');
+  assert.equal((await pedir('/api/usuarios', panel, { correo: 'ti@miempresa.com', nombre: 'Persona de TI', ti: 0, pagos: 0 })).estado, 409);
+
+  // Seis intentos a la vez: el sexto ni se calcula. Después tampoco sirve la clave correcta.
+  const malos = await Promise.all(Array.from({ length: 6 }, () => pedir('/api/ingreso', undefined, { correo: 'laura@miempresa.com', clave: 'no es esta clave' })));
+  assert.deepEqual(malos.map((m) => m.estado).sort(), [403, 403, 403, 403, 403, 429]);
+  assert.equal((await pedir('/api/ingreso', undefined, { correo: 'laura@miempresa.com', clave: CLAVE })).estado, 429);
+
+  const visto = JSON.stringify((await pedir('/api/usuarios', panel)).datos);
+  assert.ok(visto.includes('eligió su clave') && !visto.includes(codigo) && !/"clave"|"invitacion"/.test(visto));
+  await pedir('/api/usuarios', panel, { correo: 'laura@miempresa.com', nombre: 'Laura Ruiz', pagos: 1, activo: 0 });
+  assert.equal((await pedir('/api/pagos', laura)).estado, 401, 'desactivar saca a la persona de inmediato');
+});
+
+test('pagos: aprobar exige otra persona y su clave', async () => {
+  const alta = async (correo, nombre, pagos) => {
+    await pedir('/api/usuarios', panel, { nuevo: true, correo, nombre, pagos });
+    return entrar('/api/ingreso/invitacion', { codigo: (await pedir('/api/usuarios/invitacion', panel, { correo })).datos.codigo, clave: CLAVE });
+  };
+  const [elena, jorge] = [await alta('elena@miempresa.com', 'Elena Gil', 2), await alta('jorge@miempresa.com', 'Jorge Paz', 2)];
+  assert.equal((await pedir('/api/pagos/telefono', elena, { nombre: 'Papelería Andina', telefono: '+57 601 555 0142', origen: 'Contrato de 2024' })).estado, 200);
+  assert.equal((await pedir('/api/pagos/telefono/decision', elena, { id: 1, aprobar: true, clave: CLAVE })).estado, 403);
+  assert.equal((await pedir('/api/pagos/telefono/decision', jorge, { id: 1, aprobar: true, clave: CLAVE })).estado, 200);
+  assert.equal((await pedir('/api/pagos', elena, { tipo: 'cuenta', contacto: 1, ultimos: '4821' })).estado, 200);
+  assert.ok(!JSON.stringify((await pedir('/api/pagos', jorge)).datos).includes('4821'), 'antes de la llamada no se muestran los dígitos');
+  assert.equal((await pedir('/api/pagos/llamada', elena, { id: 1, resultado: 'confirma', hablo: 'Marta Díaz', dato: '4821' })).estado, 200);
+  assert.equal((await pedir('/api/pagos/decision', elena, { id: 1, aprobar: true, clave: CLAVE })).estado, 403);
+  assert.equal((await pedir('/api/pagos/decision', jorge, { id: 1, aprobar: true, clave: 'no es esta clave' })).estado, 403);
+  assert.equal((await pedir('/api/pagos/decision', jorge, { id: 1, aprobar: true })).estado, 403);
+  assert.equal((await pedir('/api/pagos', jorge)).datos.pedidos[0].estado, 'aprobar');
+  assert.equal((await pedir('/api/pagos/decision', jorge, { id: 1, aprobar: true, clave: CLAVE })).estado, 200);
+  assert.equal((await pedir('/api/pagos', jorge)).datos.pedidos[0].estado, 'aprobado');
+  assert.equal((await pedir('/api/salir', jorge, {})).estado, 200);
+  assert.equal((await pedir('/api/pagos', jorge)).estado, 401);
 });

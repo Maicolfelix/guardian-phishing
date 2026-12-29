@@ -23,7 +23,7 @@ export const crearTablas = (db) => db.exec(`
   ) WITHOUT ROWID;
 `);
 
-const correoDe = (dominio) => {
+export const correoDe = (dominio) => {
   const forma = new RegExp(`^[a-z0-9._%+-]{1,64}@${dominio.replaceAll('.', '\\.')}$`);
   return (texto) => { const c = String(texto ?? '').trim().toLowerCase(); return forma.test(c) ? c : null; };
 };
