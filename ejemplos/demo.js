@@ -18,7 +18,7 @@ const sitio = (nombre, ruta = '/') => `http://${nombre}.localhost:${PUERTO_SITIO
 for (const f of ['guardian.db', 'guardian.db-wal', 'guardian.db-shm']) rmSync(join(DATOS, f), { force: true });
 
 const panel = spawn(process.execPath, [join(AQUI, '../servidor/servidor.js')], {
-  env: { ...process.env, PUERTO: String(PUERTO), DATOS, EMPRESA: join(AQUI, 'empresa.json'), SIN_RDAP: '1' },
+  env: { ...process.env, PUERTO: String(PUERTO), DATOS, EMPRESA: join(AQUI, 'empresa.json'), SIN_CONSULTAS: '1' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 panel.once('exit', () => { console.error(`El panel se detuvo. Revisa que el puerto ${PUERTO} esté libre.`); process.exit(1); });

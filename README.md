@@ -9,7 +9,9 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 - Le cierra la página si escribe su clave corporativa en un sitio no autorizado.
 - Le permite reportar un sitio desde el botón de la extensión, o un enlace con clic derecho, sin abrirlo.
 
-**A TI:** le muestra qué claves hay que cambiar y qué sitios falta revisar. Un clic bloquea un sitio en todos los equipos en cerca de un minuto.
+**A TI:**
+- Le muestra qué claves hay que cambiar y qué sitios falta revisar. Un clic bloquea un sitio en todos los equipos en cerca de un minuto.
+- Le avisa cuando alguien registra un dominio parecido al de la empresa, como `miempresa-pagos.com`, para bloquearlo antes de que alguien haga clic.
 
 ![Panel de TI](docs/panel.png)
 
@@ -31,6 +33,12 @@ sospechoso  micros[0]ft[-login].com              Se parece a microsoft, pero su 
 ok          bancolombia.com
 ```
 
+**Vigilante de dominios**, para ver qué direcciones parecidas a la tuya ya están registradas:
+
+```
+node ejemplos/vigilar.js tudominio.com
+```
+
 **[Cómo funciona por dentro](docs/como-funciona.md)**: qué trucos detecta, cómo protege la clave sin guardarla y cómo usar el detector en otro proyecto.
 
 ## Usarlo con los datos de tu empresa
@@ -47,6 +55,7 @@ La protección de la clave empieza cuando la persona vuelve a iniciar sesión en
 | Campo | Qué es |
 |---|---|
 | `empresa`, `correo` | Nombre y dominio de correo de la empresa. |
+| `vigilar` | Dominios propios que revisa el vigilante, una vez al día. Agrégalos también en `marcas`. |
 | `acceso` | Únicos sitios donde se puede escribir la clave corporativa. |
 | `cambiarClave` | Página oficial para cambiarla. |
 | `marcas` | Nombres que suelen imitar, con sus dominios reales. Agrega bancos y proveedores. |
@@ -65,7 +74,7 @@ Reinicia el servidor después de cambiarlo.
 
 - No guarda el historial. Al panel solo llegan los reportes y los sitios que dispararon una alerta, sin los parámetros de la dirección.
 - La clave nunca sale del equipo ni se guarda. Queda una huella PBKDF2 que solo sirve para compararla.
-- El servidor consulta la antigüedad de los dominios reportados en los registros públicos (RDAP). Envía solo el dominio. Se apaga con `SIN_RDAP=1`.
+- El servidor pregunta al DNS qué dominios parecidos existen y consulta su antigüedad, y la de los reportados, en los registros públicos (RDAP). Envía solo el dominio. Se apaga con `SIN_CONSULTAS=1`.
 
 ## Límites conocidos
 
@@ -73,6 +82,7 @@ Reinicia el servidor después de cambiarlo.
 - Detecta imitaciones de las marcas de la lista. Un sitio falso con un nombre cualquiera solo se detiene si alguien lo reporta o si alguien escribe la clave corporativa en él.
 - La alerta de clave llega cuando ya se escribió, y un sitio malicioso pudo capturarla. Por eso siempre pide cambiarla.
 - Las terminaciones `.co`, `.mx` y `.es` no publican la fecha de registro.
+- El vigilante prueba cerca de 1.000 variantes por dominio. No encuentra nombres que no estén entre ellas, y sus alertas solo aparecen en el panel.
 - El panel tiene una sola clave compartida, sin usuarios separados.
 
 ## Pruebas

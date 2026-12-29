@@ -2,6 +2,7 @@
   "empresa": "Mi Empresa",
   "correo": "miempresa.com",
   "cambiarClave": "https://myaccount.google.com/signinoptions/password",
+  "vigilar": ["miempresa.com"],
   "acceso": ["miempresa.com", "accounts.google.com", "login.microsoftonline.com", "login.live.com"],
   "marcas": [
     { "nombre": "miempresa", "dominios": ["miempresa.com"] },

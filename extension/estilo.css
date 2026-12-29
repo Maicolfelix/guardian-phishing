@@ -101,6 +101,8 @@ th { text-align: left; font-weight: 600; }
 th, td { padding: 8px 18px 8px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent); vertical-align: top; }
 .vacio { color: var(--suave); }
 
+.columnas section > .acciones { margin-top: 14px; }
+.columnas details > .hechos { margin-top: 10px; font-size: 15px; }
 .decidido { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--linea); }
 .decidido strong { color: var(--verde); }
 .decidido strong.bloqueado { color: var(--carmesi); }

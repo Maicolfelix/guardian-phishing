@@ -5,12 +5,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 
 const datos = mkdtempSync(join(tmpdir(), 'guardian-'));
 let proceso, base, extension, panel;
 
 before(async () => {
-  proceso = spawn(process.execPath, [join(import.meta.dirname, '../servidor/servidor.js')], { env: { ...process.env, PUERTO: '0', DATOS: datos, SIN_RDAP: '1' } });
+  proceso = spawn(process.execPath, [join(import.meta.dirname, '../servidor/servidor.js')], { env: { ...process.env, PUERTO: '0', DATOS: datos, SIN_CONSULTAS: '1' } });
   const [linea] = await once(proceso.stdout, 'data');
   base = String(linea).match(/http:\/\/[\d.:]+/)[0];
   const s = JSON.parse(readFileSync(join(datos, 'secretos.json')));
@@ -87,4 +88,19 @@ test('una clave expuesta queda abierta hasta que TI la resuelve', async () => {
   assert.equal((await pedir('/api/resumen', panel)).datos.claves.length, 1);
   await pedir('/api/claves', panel, { id });
   assert.equal((await pedir('/api/resumen', panel)).datos.claves.length, 0);
+});
+
+test('lo que encuentra el vigilante llega al panel y se puede bloquear', async () => {
+  const db = new DatabaseSync(join(datos, 'guardian.db'));
+  db.exec("INSERT INTO vigilados (dominio, original, correo, nuevo) VALUES ('miempresa-pagos.com', 'miempresa.com', 1, 1), ('miempresa.net', 'miempresa.com', 0, 0)");
+  db.close();
+  let r = (await pedir('/api/resumen', panel)).datos;
+  assert.partialDeepStrictEqual(r.pendientes.find((c) => c.dominio === 'miempresa-pagos.com'), { host: 'miempresa-pagos.com', real: 'miempresa.com', abrieron: 0, vigilado: { correo: 1 } });
+  assert.deepEqual(r.vigilante.existentes.map((v) => v.dominio), ['miempresa.net']);
+  for (const dominio of ['miempresa-pagos.com', 'miempresa.net']) await pedir('/api/decisiones', panel, { dominio, lista: 'bloqueado' });
+  r = (await pedir('/api/resumen', panel)).datos;
+  assert.ok(!r.pendientes.some((c) => c.dominio === 'miempresa-pagos.com'));
+  assert.equal(r.vigilante.existentes.length, 0);
+  assert.ok((await pedir('/api/config', extension)).datos.bloqueados.includes('miempresa-pagos.com'));
+  assert.equal((await pedir('/api/vigilar', extension, {})).estado, 401);
 });
