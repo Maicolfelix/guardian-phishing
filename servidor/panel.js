@@ -116,6 +116,34 @@ function verVigilante({ revisando, error, revisiones, existentes }) {
         boton('Bloquear', 'discreto', () => bloquear(v.dominio)))))));
 }
 
+// Se crea una sola vez: así, cuando el panel se redibuja, no se borra lo que alguien está pegando.
+const enlaceChat = el('input', { type: 'url', required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://' });
+const conectarChat = el('form', {
+  onsubmit: async (e) => {
+    e.preventDefault();
+    e.submitter.disabled = true;
+    if (await hacer('/api/chat', { enlace: enlaceChat.value }, 'Quedó conectado. Confirma que el mensaje de prueba llegó al canal.')) enlaceChat.value = '';
+    e.submitter.disabled = false;
+  },
+}, el('p', {}, 'Recibe un mensaje cuando una clave quede expuesta o aparezca un dominio parecido al tuyo.'),
+el('p', { className: 'hechos' }, 'Usa un canal privado de TI, porque la alerta lleva el nombre del empleado.'),
+el('label', {}, 'Enlace del webhook', enlaceChat),
+el('button', {}, 'Conectar'),
+el('details', {}, el('summary', {}, 'Cómo obtener el enlace'), el('ul', { className: 'pasos' },
+  el('li', {}, el('strong', {}, 'Slack: '), 'crea una app en api.slack.com/apps, activa «Incoming Webhooks» y agrega uno al canal.'),
+  el('li', {}, el('strong', {}, 'Teams: '), 'en la app Workflows, usa la plantilla «Send webhook alerts to a channel» y copia el enlace al guardarla.'),
+  el('li', {}, el('strong', {}, 'Google Chat: '), 'desde un computador, abre el menú del espacio, entra a «Apps e integraciones» y agrega un webhook.'))));
+
+const verChat = ({ servicio, error, ultima }) => el('section', {},
+  el('h2', {}, 'Alertas por chat'),
+  ...(servicio ? [
+    el('p', {}, `Conectado a ${servicio}. ${ultima ? `Última alerta: ${hace(ultima)}.` : 'Todavía no ha enviado alertas.'}`),
+    error && el('p', { className: 'alerta' }, `${error} Se reintenta cada minuto.`),
+    el('div', { className: 'acciones' },
+      boton('Enviar prueba', '', () => hacer('/api/chat', {}, 'Prueba enviada. Confirma que llegó al canal.')),
+      boton('Desconectar', 'discreto', () => hacer('/api/chat', { enlace: null }, `${servicio} ya no recibirá alertas.`))),
+  ] : [conectarChat]));
+
 const verDecision = (d) => el('li', { className: 'decidido' },
   direccion(d.dominio),
   el('p', {}, el('strong', { className: d.lista }, d.lista === 'bloqueado' ? 'Bloqueado' : 'Seguro'),
@@ -161,6 +189,7 @@ async function actualizar() {
   const [primero, ...resto] = datos.pendientes.sort((a, b) => b.siguieron - a.siguieron || !!b.real - !!a.real);
   const total = datos.pendientes.length;
   document.title = total ? `(${total}) Panel de phishing` : 'Panel de phishing';
+  const foco = document.activeElement;
   $('contenido').replaceChildren(...[
     verClaves(datos.claves),
     el('section', { className: 'destacado intenso' }, el('div', { className: 'ancho' },
@@ -173,9 +202,11 @@ async function actualizar() {
       el('div', {},
         verActividad(datos.actividad),
         verVigilante(datos.vigilante),
+        verChat(datos.chat),
         el('section', {}, el('h2', {}, 'Decididos'),
           datos.decisiones.length ? el('ul', {}, ...datos.decisiones.map(verDecision)) : el('p', { className: 'vacio' }, 'Aquí verás los sitios que bloquees o marques como seguros.')))),
   ].filter(Boolean));
+  if (foco === enlaceChat) foco.focus();
 }
 
 $('manual').addEventListener('submit', async (e) => {

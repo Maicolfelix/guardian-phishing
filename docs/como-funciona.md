@@ -8,6 +8,7 @@ Guardián parte de una idea: siempre habrá alguien que haga clic. Por eso no in
 - [Cómo protege la clave sin guardarla](#cómo-protege-la-clave-sin-guardarla)
 - [Reportes y bloqueo para todos](#reportes-y-bloqueo-para-todos)
 - [El vigilante de dominios parecidos](#el-vigilante-de-dominios-parecidos)
+- [Las alertas por chat](#las-alertas-por-chat)
 - [Qué datos salen del equipo](#qué-datos-salen-del-equipo)
 - [Úsalo en tu proyecto](#úsalo-en-tu-proyecto)
 - [Dónde está cada cosa](#dónde-está-cada-cosa)
@@ -125,6 +126,23 @@ Al bloquearlo, los empleados quedan protegidos, pero los clientes no. Si el domi
 
 **Si el DNS falla**, la revisión no cuenta y se intenta de nuevo más tarde. De lo contrario, todo lo que no respondió parecería nuevo al día siguiente. También se niega a trabajar con redes cuyo DNS dice que existe cualquier dominio.
 
+## Las alertas por chat
+
+Una clave robada se usa en minutos, y nadie mira un panel un viernes por la noche. Por eso los dos casos urgentes también llegan al canal de TI:
+
+> **Una clave corporativa quedó expuesta**
+> ana@miempresa.com la escribió en sitio-falso[.]com el 29 dic 2026, 13:05
+> Cambia la clave y cierra las sesiones abiertas de cada persona. Después márcalo en el panel.
+
+Los avisos y reportes comunes se quedan en el panel. Un canal que suena por todo se termina silenciando.
+
+- **Nada se pierde.** Si el chat falla, la alerta sigue pendiente y se reintenta cada minuto. El panel muestra el error.
+- **Nada se repite.** Cada caso se avisa una vez. Un dominio solo vuelve a sonar si después activa el correo. Lo que TI ya resolvió en el panel no se envía.
+- **Nada se puede tocar por error.** Los sitios peligrosos van como `sitio-falso[.]com`, para que el chat no los convierta en enlaces.
+- **Nadie puede colar mensajes.** El nombre del empleado llega de su equipo, así que se le quita todo lo que un chat interpretaría como mención, formato o salto de línea.
+
+**El enlace del webhook es secreto:** quien lo tenga puede escribir en el canal. Se guarda en `servidor/datos/secretos.json`, que Git ignora, y no vuelve a mostrarse en el panel ni en los registros. El servidor solo acepta enlaces de Slack, Teams y Google Chat, para que nadie lo use para llamar a otras direcciones.
+
 ## Qué datos salen del equipo
 
 | Dato | ¿Sale? |
@@ -135,6 +153,7 @@ Al bloquearlo, los empleados quedan protegidos, pero los clientes no. Si el domi
 | Correo del empleado | Sí, junto a cada evento, para que TI pueda ayudarle |
 | Nombre de un dominio reportado | Sí, a los registros públicos de dominios, para saber cuándo se creó |
 | Variantes del dominio de la empresa | Sí, desde el servidor, al DNS y a esos mismos registros |
+| Nombre del empleado y sitio donde expuso su clave | Solo si conectas un chat, a ese servicio |
 
 ## Úsalo en tu proyecto
 
@@ -173,6 +192,7 @@ Después de cualquier cambio ejecuta `npm test`: la prueba incluye imitaciones q
 | `extension/politica.json` | Campos que TI puede configurar a distancia. |
 | `servidor/servidor.js` | Interfaz de datos, base de datos y permisos. |
 | `servidor/vigilante.js` | Genera las variantes y busca cuáles están registradas. |
+| `servidor/chat.js` | Arma y envía las alertas a Slack, Teams o Google Chat. |
 | `servidor/panel.*` | Panel de TI. |
 | `servidor/empresa.json` | Marcas, sitios de confianza y sitios de acceso. |
 | `ejemplos/` | Demostración completa, y uso del detector y del vigilante por separado. |

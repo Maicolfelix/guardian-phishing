@@ -5,13 +5,26 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 
 const datos = mkdtempSync(join(tmpdir(), 'guardian-'));
 let proceso, base, extension, panel;
 
+// Slack de mentira: el servidor de prueba manda aquí lo que iría a hooks.slack.com.
+const slack = { recibidos: [], estado: 200 };
+const falso = createServer(async (req, res) => {
+  let texto = '';
+  for await (const parte of req) texto += parte;
+  if (slack.estado === 200) slack.recibidos.push(JSON.parse(texto).text);
+  res.writeHead(slack.estado).end();
+});
+const desviar = "const real = fetch; globalThis.fetch = (u, o) => real(String(u).startsWith('https://hooks.slack.com/') ? process.env.SLACK_FALSO : u, o);";
+
 before(async () => {
-  proceso = spawn(process.execPath, [join(import.meta.dirname, '../servidor/servidor.js')], { env: { ...process.env, PUERTO: '0', DATOS: datos, SIN_CONSULTAS: '1' } });
+  await once(falso.listen(0, '127.0.0.1'), 'listening');
+  proceso = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(desviar)}`, join(import.meta.dirname, '../servidor/servidor.js')],
+    { env: { ...process.env, PUERTO: '0', DATOS: datos, SIN_CONSULTAS: '1', SLACK_FALSO: `http://127.0.0.1:${falso.address().port}/` } });
   const [linea] = await once(proceso.stdout, 'data');
   base = String(linea).match(/http:\/\/[\d.:]+/)[0];
   const s = JSON.parse(readFileSync(join(datos, 'secretos.json')));
@@ -21,6 +34,7 @@ before(async () => {
 after(async () => {
   proceso.kill();
   await once(proceso, 'exit');
+  falso.close();
   rmSync(datos, { recursive: true, force: true });
 });
 
@@ -103,4 +117,38 @@ test('lo que encuentra el vigilante llega al panel y se puede bloquear', async (
   assert.equal(r.vigilante.existentes.length, 0);
   assert.ok((await pedir('/api/config', extension)).datos.bloqueados.includes('miempresa-pagos.com'));
   assert.equal((await pedir('/api/vigilar', extension, {})).estado, 401);
+});
+
+test('conecta el chat, avisa las claves expuestas y nunca muestra el enlace', async () => {
+  const enlace = 'https://hooks.slack.com/services/T0/B0/secreto';
+  const esperar = async (n) => { for (let i = 0; slack.recibidos.length < n && i < 40; i++) await new Promise((r) => setTimeout(r, 50)); };
+  assert.equal((await pedir('/api/chat', extension, { enlace })).estado, 401);
+  assert.equal((await pedir('/api/chat', panel, { enlace: 'http://127.0.0.1/' })).estado, 400);
+  assert.equal((await pedir('/api/chat', panel, {})).estado, 400);
+  slack.estado = 404;
+  assert.equal((await pedir('/api/chat', panel, { enlace })).estado, 502);
+  assert.equal((await pedir('/api/resumen', panel)).datos.chat.servicio, undefined);
+
+  slack.estado = 200;
+  assert.equal((await pedir('/api/chat', panel, { enlace })).estado, 200);
+  await esperar(2); // la prueba y lo que ya estaba pendiente
+  slack.recibidos.length = 0;
+  const id = crypto.randomUUID();
+  await evento('clave', 'https://tienda-falsa.com/entrar?token=privado', 'luis', id);
+  await evento('clave', 'https://tienda-falsa.com/entrar', 'luis', id);
+  await evento('aviso', 'https://tienda-falsa.com/', 'luis');
+  await esperar(1);
+  assert.equal(slack.recibidos.length, 1);
+  assert.match(slack.recibidos[0], /luis la escribió en tienda-falsa\[\.\]com/);
+  assert.doesNotMatch(slack.recibidos[0], /privado|entrar/);
+
+  const r = (await pedir('/api/resumen', panel)).datos;
+  assert.equal(r.chat.servicio, 'Slack');
+  assert.ok(!JSON.stringify(r).includes('hooks.slack.com'));
+  assert.ok(JSON.parse(readFileSync(join(datos, 'secretos.json'))).clavePanel);
+  assert.equal((await pedir('/api/chat', panel, { enlace: null })).estado, 200);
+  assert.ok(!readFileSync(join(datos, 'secretos.json'), 'utf8').includes('hooks.slack.com'));
+  await evento('clave', 'https://tienda-falsa.com/entrar', 'maria');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(slack.recibidos.length, 1);
 });

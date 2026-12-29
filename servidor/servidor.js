@@ -2,10 +2,11 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analizar, dominioBase, esDe, limpiarUrl } from '../extension/detector.js';
 import { crearTablas, vigilar } from './vigilante.js';
+import { PRUEBA, crearTablas as crearTablasChat, despachar, enviar, servicioDe } from './chat.js';
 
 const AQUI = import.meta.dirname;
 const PUERTO = Number(process.env.PUERTO ?? 8787);
@@ -17,9 +18,14 @@ mkdirSync(DATOS, { recursive: true });
 const empresa = JSON.parse(readFileSync(process.env.EMPRESA ?? join(AQUI, 'empresa.json'), 'utf8'));
 
 const rutaSecretos = join(DATOS, 'secretos.json');
+// Se escribe aparte y se cambia de nombre: si el equipo se apaga a mitad, no se pierden las claves.
+function guardarSecretos(datos) {
+  writeFileSync(`${rutaSecretos}.tmp`, JSON.stringify(datos, null, 2), { mode: 0o600 });
+  renameSync(`${rutaSecretos}.tmp`, rutaSecretos);
+}
 if (!existsSync(rutaSecretos)) {
   const nueva = () => randomBytes(24).toString('base64url');
-  writeFileSync(rutaSecretos, JSON.stringify({ clavePanel: nueva(), claveExtension: nueva() }, null, 2), { mode: 0o600 });
+  guardarSecretos({ clavePanel: nueva(), claveExtension: nueva() });
 }
 const secretos = JSON.parse(readFileSync(rutaSecretos, 'utf8'));
 
@@ -43,6 +49,7 @@ db.exec(`
 `);
 
 crearTablas(db);
+crearTablasChat(db);
 
 class ErrorHttp extends Error {
   constructor(estado, mensaje) { super(mensaje); this.estado = estado; }
@@ -83,6 +90,38 @@ async function consultarRegistro(dominio) {
   } catch { /* sin fecha de registro el caso se muestra igual */ }
 }
 
+// ---------- Alertas por chat ----------
+
+const chat = { enviando: false, error: '' };
+
+async function avisarChat() {
+  if (!secretos.chat || chat.enviando) return;
+  chat.enviando = true;
+  try {
+    await despachar(db, secretos.chat.enlace);
+    chat.error = '';
+  } catch (e) {
+    if (chat.error !== e.message) console.error('Alertas por chat:', e.message);
+    chat.error = e.message;
+  } finally {
+    chat.enviando = false;
+  }
+}
+
+// Con enlace conecta, con null desconecta y sin nada repite la prueba. Solo se guarda si el mensaje de prueba salió.
+async function conectarChat({ enlace = secretos.chat?.enlace }) {
+  if (enlace === null) delete secretos.chat;
+  else {
+    let servicio;
+    try { servicio = servicioDe(enlace); } catch (e) { throw new ErrorHttp(400, e.message); }
+    try { await enviar(enlace, PRUEBA); } catch (e) { throw new ErrorHttp(502, e.message); }
+    secretos.chat = { servicio, enlace: enlace.trim() };
+  }
+  chat.error = '';
+  guardarSecretos(secretos);
+  avisarChat();
+}
+
 // ---------- Vigilante de dominios parecidos ----------
 
 const vigilancia = { revisando: false, error: '' };
@@ -101,6 +140,7 @@ async function vigilarTodo(yaMismo = false) {
     console.error('Vigilante:', e.message);
   } finally {
     vigilancia.revisando = false;
+    avisarChat();
   }
 }
 
@@ -120,6 +160,7 @@ function guardarEvento({ id, tipo, url, usuario }) {
   db.prepare('INSERT OR IGNORE INTO eventos (id, tipo, url, host, dominio, usuario) VALUES (?, ?, ?, ?, ?, ?)')
     .run(id, tipo, limpia.slice(0, 2000), host, dominio, quien);
   consultarRegistro(dominio);
+  if (tipo === 'clave') avisarChat();
 }
 
 function decidir({ dominio, lista }) {
@@ -164,6 +205,7 @@ function resumen() {
       revisiones: (empresa.vigilar ?? []).map((original) => ({ original, ...db.prepare('SELECT fecha, probados FROM revisiones WHERE original = ?').get(original) })),
       existentes: vigilados.filter((v) => !v.nuevo),
     },
+    chat: { servicio: secretos.chat?.servicio, error: chat.error, ultima: db.prepare('SELECT MAX(fecha) AS f FROM avisados').get().f },
     claves: db.prepare("SELECT id, usuario, host, fecha FROM eventos WHERE tipo = 'clave' AND NOT resuelto ORDER BY fecha DESC").all(),
     // Quien entró a pesar del aviso generó dos eventos: cuenta como riesgo y no como frenado.
     actividad: db.prepare(`
@@ -217,6 +259,7 @@ const rutas = {
   'GET /api/caso': [exigirPanel, (_, url) => db.prepare('SELECT tipo, url, usuario, fecha FROM eventos WHERE dominio = ? ORDER BY fecha DESC LIMIT 50').all(url.searchParams.get('dominio') ?? '')],
   'POST /api/decisiones': [exigirPanel, async (req) => { decidir(await leerJson(req)); }],
   'POST /api/vigilar': [exigirPanel, async (req) => { await leerJson(req); vigilarTodo(true); }],
+  'POST /api/chat': [exigirPanel, async (req) => conectarChat(await leerJson(req))],
   'POST /api/claves': [exigirPanel, async (req) => { db.prepare("UPDATE eventos SET resuelto = 1 WHERE tipo = 'clave' AND id = ?").run(String((await leerJson(req)).id)); }],
 };
 
@@ -244,6 +287,8 @@ const servidor = createServer(async (req, res) => {
 servidor.listen(PUERTO, HOST, () => {
   console.log(`Panel de TI: http://${HOST}:${servidor.address().port}  (usuario: ti)`);
   console.log(`Las claves del panel y de la extensión están en ${rutaSecretos}`);
+  avisarChat();
+  setInterval(avisarChat, 60_000); // reintenta lo que no salió
   vigilarTodo();
   setInterval(() => vigilarTodo(), 3_600_000); // cada hora mira si ya pasó un día desde la última revisión
 });
