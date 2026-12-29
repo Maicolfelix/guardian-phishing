@@ -60,4 +60,7 @@ test('marca las letras que cambian', () => {
   assert.equal(marcar('bancolomba.com', 'bancolombia.com'), 'bancolomba.com');
   assert.equal(marcar('bancolombia.org', 'bancolombia.com'), 'bancolombia.[org]');
   assert.equal(marcar('bancolombia.com.co', 'bancolombia.com'), 'bancolombia.com[.co]');
+  assert.equal(marcar('miempresaonline.online', 'miempresa.com'), 'miempresa[online].[online]');
+  assert.equal(marcar('accounts.google.com.sesion.io', 'google.com'), '[accounts.]google.com[.sesion.io]');
+  assert.equal(marcar('nequi-premios.com', 'nequi.com.co'), 'nequi[-premios].com');
 });

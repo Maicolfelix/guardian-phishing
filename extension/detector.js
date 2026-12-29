@@ -143,9 +143,16 @@ export function limpiarUrl(url) {
 
 // Compara la dirección con la real, letra por letra: [['micros', true], ['0', false], ['ft', true], ...].
 export function diferencias(host, real) {
-  // Mismo nombre con otra terminación: se marca la terminación completa.
-  const nombre = real.slice(0, real.indexOf('.') + 1);
-  if (host.startsWith(nombre) && !host.startsWith(real)) return [[nombre, true], [host.slice(nombre.length), false]];
+  const terminacion = host.split('.').at(-1);
+  if (host.includes(real) || real.split('.').includes(terminacion)) return comparar(host, real);
+  // Una terminación distinta se marca completa, no por letras sueltas.
+  const tramos = comparar(host.slice(0, -terminacion.length - 1), real.slice(0, real.lastIndexOf('.')));
+  if (tramos.at(-1)?.[1]) tramos.at(-1)[0] += '.';
+  else tramos.push(['.', true]);
+  return [...tramos, [terminacion, false]];
+}
+
+function comparar(host, real) {
   const comun = Array.from({ length: host.length + 1 }, () => new Array(real.length + 1).fill(0));
   for (let i = host.length - 1; i >= 0; i--) {
     for (let j = real.length - 1; j >= 0; j--) {
