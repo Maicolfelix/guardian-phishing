@@ -27,14 +27,28 @@ panel.once('exit', () => { console.error(`El panel se detuvo. Revisa que el puer
 await once(panel.stdout, 'data');
 const { clavePanel, claveExtension } = JSON.parse(readFileSync(join(DATOS, 'secretos.json'), 'utf8'));
 
+// Tres personas de mentira, para probar los permisos. En una empresa real cada quien elige su clave con una invitación.
+const CLAVE = 'solo-para-la-demo';
+const enviar = async (ruta, cuerpo, sesion = '') => {
+  const r = await fetch(PANEL + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: sesion }, body: JSON.stringify(cuerpo) });
+  const datos = await r.json();
+  if (!r.ok) throw new Error(`${ruta}: ${datos.error}`);
+  return { ...datos, sesion: r.headers.get('set-cookie')?.split(';')[0] };
+};
+const ti = (await enviar('/api/ingreso/servidor', { clavePanel, correo: 'ti@miempresa.com', nombre: 'Tomás, de TI', clave: CLAVE })).sesion;
+const crear = async (correo, nombre, pagos) => {
+  await enviar('/api/usuarios', { nuevo: true, correo, nombre, pagos }, ti);
+  return (await enviar('/api/ingreso/invitacion', { ...await enviar('/api/usuarios/invitacion', { correo }, ti), clave: CLAVE })).sesion;
+};
+const laura = await crear('laura@miempresa.com', 'Laura, de Tesorería', 1);
+const jorge = await crear('jorge@miempresa.com', 'Jorge, de Gerencia', 2);
+await enviar('/api/pagos/telefono', { nombre: 'Papelería Andina', telefono: '+57 601 555 0142', origen: 'Contrato firmado en 2024' }, laura);
+await enviar('/api/pagos/telefono/decision', { id: 1, aprobar: true, clave: CLAVE }, jorge);
+
 // Un servidor de correo de mentira recibe los simulacros. Ningún correo sale de tu equipo.
 const buzon = crearBuzon();
 await once(buzon.servidor.listen(PUERTO_CORREO, '127.0.0.1'), 'listening');
-await fetch(`${PANEL}/api/simulacros/correo`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`ti:${clavePanel}`)}` },
-  body: JSON.stringify({ servidor: '127.0.0.1', puerto: PUERTO_CORREO, remitente: 'avisos@miempresa.com', direccion: PANEL }),
-});
+await enviar('/api/simulacros/correo', { servidor: '127.0.0.1', puerto: PUERTO_CORREO, remitente: 'avisos@miempresa.com', direccion: PANEL }, ti);
 const equipo = (nombre, personas) => personas.map((p) => `${p}@miempresa.com, ${nombre}`).join('\n');
 const LISTA = [equipo('Ventas', ['ana', 'luis', 'marta', 'pedro', 'sofia', 'diego']), equipo('Contabilidad', ['carla', 'jorge', 'elena', 'raul', 'ines'])].join('\n');
 
@@ -42,7 +56,7 @@ const pagina = (titulo, cuerpo) => `<!doctype html><html lang="es"><head><meta c
 <title>${titulo}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/estilo.css"></head><body>${cuerpo}</body></html>`;
 
 const guia = pagina('Guía de la demostración', `
-<header class="destacado intenso"><div class="ancho"><h1>Prueba el guardián en seis pasos</h1>
+<header class="destacado intenso"><div class="ancho"><h1>Prueba el guardián en siete pasos</h1>
 <p>Los sitios falsos de esta guía solo existen en tu equipo. Inventa una clave para las pruebas, por ejemplo <strong>Prueba-2026</strong>, y no uses ninguna real.</p></div></header>
 <main class="ancho guia">
 <h2>Antes de empezar</h2>
@@ -51,7 +65,7 @@ const guia = pagina('Guía de la demostración', `
 <tr><th>Dirección del panel</th><td class="direccion" id="servidor">${PANEL}</td></tr>
 <tr><th>Clave de la extensión</th><td class="direccion" id="clave">${claveExtension}</td></tr>
 <tr><th>Tu correo de la empresa</th><td class="direccion" id="usuario">ana@miempresa.com</td></tr></tbody></table>
-<p>Abre también el <a href="${PANEL}" target="_blank">panel de TI</a>. El usuario es <code>ti</code> y la clave es <code id="clavePanel">${clavePanel}</code>.</p>
+<p>Abre también el <a href="${PANEL}" target="_blank">panel</a> y entra como <code>ti@miempresa.com</code>. Todas las personas de esta demostración usan la clave <code id="claveDemo">${CLAVE}</code>.</p>
 <h2>1. Entra a un sitio que imita a otro</h2>
 <p>Abre <a href="${sitio('micros0ft-login')}" target="_blank">micros0ft-login</a>. Sale el aviso amarillo y el caso aparece en el panel.</p>
 <h2>2. Reporta un enlace sin abrirlo</h2>
@@ -64,7 +78,10 @@ const guia = pagina('Guía de la demostración', `
 <p>En el panel, entra a <strong>Simulacros</strong>, elige un correo y pega esta lista de personas inventadas:</p>
 <pre>${LISTA}</pre>
 <p>Los correos llegan a <a href="/buzon" target="_blank">este buzón de mentira</a>. Haz clic en unos y reporta otros con clic derecho. Luego mira el resultado por equipo.</p>
-<h2>6. Navega normal</h2>
+<h2>6. Frena un cambio de cuenta falso</h2>
+<p>Un correo dice que Papelería Andina cambió de banco. Abre una <strong>ventana privada</strong>, entra al <a href="${PANEL}/pagos">panel</a> como <code>laura@miempresa.com</code> y registra el pedido con la cuenta terminada en <code>4821</code>. En «Correo desde el que llegó» escribe <code>pagos@bancol0mbia.com</code>.</p>
+<p>Haz de cuenta que llamaste. Escribe otros 4 dígitos y mira qué pasa. Luego escribe los correctos. Laura no puede aprobarlo: sal y entra como <code>jorge@miempresa.com</code>.</p>
+<h2>7. Navega normal</h2>
 <p>Visita los sitios que usas a diario. La extensión no debe molestarte.</p>
 <h2>Al terminar</h2>
 <p>Quita la extensión del navegador, detén este programa con Ctrl + C y borra la carpeta <code>ejemplos/datos</code>.</p></main>`);

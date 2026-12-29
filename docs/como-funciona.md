@@ -10,6 +10,7 @@ Guardián parte de una idea: siempre habrá alguien que haga clic. Por eso no in
 - [El vigilante de dominios parecidos](#el-vigilante-de-dominios-parecidos)
 - [Las alertas por chat](#las-alertas-por-chat)
 - [El simulador de phishing](#el-simulador-de-phishing)
+- [La verificación de pagos](#la-verificación-de-pagos)
 - [Qué datos salen del equipo](#qué-datos-salen-del-equipo)
 - [Úsalo en tu proyecto](#úsalo-en-tu-proyecto)
 - [Dónde está cada cosa](#dónde-está-cada-cosa)
@@ -187,6 +188,51 @@ Envíate siempre una prueba antes. Cada mensaje lleva la cabecera `X-Guardian-Si
 
 Están en `servidor/plantillas.json`. Cada pista señala una parte con `en`: `"remitente"`, `"boton"` o el número del párrafo, contando desde 0. Reinicia el servidor después de cambiarlos y ejecuta `npm test`, que revisa que estén completos.
 
+## La verificación de pagos
+
+Hay un fraude que ningún filtro ve: un correo sin enlaces ni archivos donde un «proveedor» avisa que cambió de banco, o un «gerente» pide una transferencia urgente. A veces sale de la cuenta real del proveedor, porque se la robaron. Lo que lo detiene es una llamada y una segunda persona.
+
+![La página pide llamar al número guardado, con datos ficticios](pagos.png)
+
+```mermaid
+flowchart LR
+  A[Laura registra<br>el pedido] --> B[Llama al número<br>del directorio]
+  B -- No contestan --> B
+  B -- No lo pidieron --> F[Fraude detenido]
+  B -- Dictan el mismo dato --> C[Jorge revisa<br>y aprueba]
+  C --> D[Ya se puede pagar<br>en el banco]
+  C -- Algo no cuadra --> E[Rechazado]
+```
+
+### Por qué cada paso es así
+
+- **El teléfono sale del directorio.** El número que trae el mensaje lo contesta el estafador. Si el teléfono cambió hace poco, la página lo advierte, porque cambiarlo primero suele ser parte del plan.
+- **Agregar o cambiar un teléfono también necesita a otra persona.** Si no, bastaría con engañar a una para meter el número falso. Un pedido abierto conserva el teléfono que había cuando se registró.
+- **El otro lado dicta el dato.** La página no muestra los dígitos ni el monto durante la llamada, y compara lo que la persona escribe. Así nadie se los lee por error a quien contesta.
+- **Aprueba alguien que no registró ni llamó.** La regla está en el programa y también en la base de datos, que rechaza el cambio aunque el programa falle.
+- **Aprobar pide la clave otra vez.** Una sesión abierta en un equipo sin nadie no alcanza.
+- **Un pedido no se edita.** Si hay un error, se anula con un motivo y se registra otro. El programa no tiene forma de cambiar ni borrar el historial.
+- **El remitente se compara con las marcas conocidas**, con el mismo detector de la extensión. Agrega a tus proveedores en `marcas` para que también los reconozca.
+
+### Usuarios y permisos
+
+| Permiso | Puede |
+|---|---|
+| Registra pedidos | Registrar, llamar y proponer teléfonos |
+| Registra y aprueba | Lo anterior, y aprobar lo que registraron y llamaron otros |
+| Administra el panel de TI | Sitios, simulacros y usuarios. No ve los pagos, salvo que también tenga uno de los permisos anteriores |
+
+TI crea la cuenta y envía una invitación que sirve una vez y vence en 3 días. La persona elige su clave, y TI nunca la conoce. La clave se guarda cifrada con scrypt, y cinco intentos fallidos bloquean la cuenta 15 minutos.
+
+Si TI pierde el acceso, puede recuperarlo con `clavePanel`, en «No puedo entrar». Eso no da permiso sobre los pagos.
+
+### Lo que no resuelve
+
+- **No bloquea el banco.** Funciona si la empresa decide que nada se paga sin una aprobación aquí.
+- **Dos personas de acuerdo pueden saltárselo**, igual que con cualquier doble firma.
+- **TI podría crear una cuenta falsa y aprobar con ella.** Quedaría en «Cuentas y teléfonos», a la vista de todos los que usan los pagos. Que alguien de Gerencia lo revise cada mes.
+- **Quien controle el servidor puede alterar la base de datos.** Haz copias de `servidor/datos/` en otro lugar.
+
 ## Qué datos salen del equipo
 
 | Dato | ¿Sale? |
@@ -199,6 +245,7 @@ Están en `servidor/plantillas.json`. Cada pista señala una parte con `en`: `"r
 | Variantes del dominio de la empresa | Sí, desde el servidor, al DNS y a esos mismos registros |
 | Nombre del empleado y sitio donde expuso su clave | Solo si conectas un chat, a ese servicio |
 | Quién hizo clic en un simulacro | Nunca: no se guarda, solo su equipo |
+| Pedidos de pago, teléfonos y últimos 4 dígitos | No, se quedan en el servidor de la empresa |
 
 ## Úsalo en tu proyecto
 
@@ -240,7 +287,10 @@ Después de cualquier cambio ejecuta `npm test`: la prueba incluye imitaciones q
 | `servidor/chat.js` | Arma y envía las alertas a Slack, Teams o Google Chat. |
 | `servidor/simulador.js`, `correo.js` | Crea los simulacros y envía los correos. |
 | `servidor/plantillas.json` | Los correos de práctica y sus pistas. |
-| `servidor/simulacros.*`, `leccion.*`, `carta.js` | Página de TI para los simulacros y lección del empleado. |
-| `servidor/panel.*`, `comun.js` | Panel de TI. |
+| `servidor/simulacros.js`, `leccion.js`, `carta.js` | Página de TI para los simulacros y lección del empleado. |
+| `servidor/acceso.js` | Usuarios, claves, sesiones, invitaciones e historial. |
+| `servidor/verificacion.js` | Reglas de la verificación de pagos y del directorio. |
+| `servidor/pagos.js`, `usuarios.js`, `ingresar.js` | Páginas de pagos, usuarios e ingreso. |
+| `servidor/panel.*`, `comun.js` | Panel de TI, y lo que comparten todas las páginas. |
 | `servidor/empresa.json` | Marcas, sitios de confianza y sitios de acceso. |
 | `ejemplos/` | Demostración completa, y uso del detector y del vigilante por separado. |

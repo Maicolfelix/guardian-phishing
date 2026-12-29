@@ -15,6 +15,10 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 - Le escribe a un canal de Teams, Slack o Google Chat en cualquiera de esos dos casos urgentes: una clave expuesta o un dominio parecido nuevo.
 - Le permite enviar correos de práctica. Quien hace clic ve una lección de un minuto, y el resultado se cuenta por equipo, nunca por persona.
 
+**A quienes pagan:**
+- Antes de cambiar la cuenta de un proveedor o hacer una transferencia urgente, les muestra a qué número llamar: el que la empresa ya tenía, no el del mensaje.
+- Exige que otra persona lo apruebe, y guarda quién registró, quién llamó y quién aprobó.
+
 ![Panel de TI](docs/panel.png)
 
 ## Ejemplos
@@ -25,7 +29,7 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 npm run demo
 ```
 
-Abre http://localhost:9990 y sigue la guía: seis pasos para ver el aviso, el reporte, la alerta de clave, el bloqueo y un simulacro. Los correos de práctica llegan a un buzón de mentira en tu equipo.
+Abre http://localhost:9990 y sigue la guía: siete pasos para ver el aviso, el reporte, la alerta de clave, el bloqueo, un simulacro y un cambio de cuenta falso. Los correos de práctica llegan a un buzón de mentira en tu equipo.
 
 **Solo el detector**, desde la consola y sin instalar nada:
 
@@ -46,12 +50,13 @@ node ejemplos/vigilar.js tudominio.com
 ## Usarlo con los datos de tu empresa
 
 1. Edita `servidor/empresa.json` (ver abajo).
-2. Ejecuta `npm start` y abre http://127.0.0.1:8787. El usuario es `ti` y la clave es `clavePanel`, en `servidor/datos/secretos.json`.
+2. Ejecuta `npm start` y abre http://127.0.0.1:8787. La primera vez pide `clavePanel`, que está en `servidor/datos/secretos.json`, para crear tu cuenta de TI. A los demás los agregas en **Usuarios**.
 3. En `edge://extensions` o `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona la carpeta `extension`.
 4. En la página que se abre, escribe `http://127.0.0.1:8787`, la `claveExtension` del mismo archivo y tu correo.
 
 5. En el panel, busca **Alertas por chat** y pega el enlace del webhook de un canal privado de TI. Ahí mismo dice cómo obtenerlo. Es opcional.
 6. Para hacer simulacros, abre **Simulacros** y conecta tu servidor de correo. Antes lee [cómo hacerlos bien](docs/como-funciona.md#el-simulador-de-phishing).
+7. Para verificar pagos, dales permiso en **Usuarios** al menos a dos personas y llena el directorio de teléfonos. Lee [cómo funciona](docs/como-funciona.md#la-verificación-de-pagos).
 
 La protección de la clave empieza cuando la persona vuelve a iniciar sesión en su cuenta de la empresa: ahí la extensión aprende a reconocerla.
 
@@ -73,6 +78,7 @@ Reinicia el servidor después de cambiarlo.
 - Pon el servidor detrás de HTTPS y solo dentro de la red o VPN. Variables: `HOST`, `PUERTO` y `DATOS`. La extensión no acepta `http://`, salvo en el mismo equipo.
 - Publica la extensión como privada en Chrome Web Store o Edge Add-ons e instálala con la política `ExtensionInstallForcelist`.
 - Envía la configuración por política (`3rdparty` → `extensions` → ID → `policy`), con los campos de `extension/politica.json`. Así nadie tiene que escribir nada.
+- El panel solo guarda la sesión con HTTPS o en el mismo equipo. Con `http://` desde otro equipo no se puede entrar.
 - Avísales a los empleados qué registra la herramienta antes de instalarla.
 
 ## Privacidad
@@ -82,6 +88,7 @@ Reinicia el servidor después de cambiarlo.
 - El servidor pregunta al DNS qué dominios parecidos existen y consulta su antigüedad, y la de los reportados, en los registros públicos (RDAP). Envía solo el dominio. Se apaga con `SIN_CONSULTAS=1`.
 - Solo si conectas un chat, ese servicio recibe el nombre del empleado y el sitio donde escribió su clave. Nunca recibe la clave ni la dirección completa.
 - El simulador borra el correo de cada persona apenas le envía la práctica. Solo guarda el equipo, y junta los de menos de 5 personas para que nadie quede señalado.
+- De cada cuenta bancaria se guardan los últimos 4 dígitos. Si alguien escribe el número completo en una nota, el servidor lo rechaza.
 
 ## Límites conocidos
 
@@ -93,7 +100,10 @@ Reinicia el servidor después de cambiarlo.
 - Las alertas por chat van a un solo canal. Teams confirma que recibió el mensaje, no que lo publicó: revisa que la prueba llegue.
 - El simulador envía por SMTP con usuario y clave, o por dirección IP. No usa OAuth, y Microsoft 365 empezará a apagar el usuario y clave por defecto a finales de enero de 2027.
 - La lección solo abre donde se pueda llegar al servidor. Desde un celular fuera de la red o VPN, el enlace no carga.
-- El panel tiene una sola clave compartida, sin usuarios separados.
+- La verificación de pagos no mueve dinero ni bloquea el banco. Sirve si la empresa decide que nada se paga sin una aprobación aquí.
+- Todavía no avisa cuando hay algo por aprobar: hay que entrar a la página.
+- Se entra con correo y clave, sin segundo factor. TI puede crear cuentas e invitaciones, y cada una queda en el historial que ven quienes usan los pagos.
+- Al reiniciar el servidor, todos tienen que entrar de nuevo.
 
 ## Pruebas
 
