@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel de phishing</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/icono.png">
   <link rel="stylesheet" href="/estilo.css">
   <script type="module" src="/panel.js"></script>
 </head>
 <body>
-  <div class="panel">
-    <header>
-      <h1 id="titulo">Panel de phishing</h1>
-      <form class="bloquear-manual" id="manual">
-        <label for="dominio">Bloquear un sitio para todos</label>
-        <div><input id="dominio" placeholder="sitio-falso.com" autocomplete="off" spellcheck="false" required><button>Bloquear</button></div>
+  <header class="barra">
+    <div class="ancho">
+      <strong><img src="/icono.png" alt=""><span id="empresa">Guardián</span></strong>
+      <form id="manual">
+        <input id="dominio" aria-label="Sitio que quieres bloquear para todos" placeholder="Escribe un sitio para bloquearlo" autocomplete="off" spellcheck="false" required>
+        <button>Bloquear</button>
       </form>
-    </header>
-    <p class="mensaje" id="mensaje" role="status"></p>
-    <main id="contenido"></main>
-  </div>
+    </div>
+  </header>
+  <main id="contenido"></main>
+  <p class="mensaje" id="mensaje" role="status"></p>
 </body>
 </html>

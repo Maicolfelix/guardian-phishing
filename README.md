@@ -2,12 +2,16 @@
 
 Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa dependencias: solo necesita Node 22.13 o superior.
 
+![Aviso que ve el empleado](docs/aviso.png)
+
 **Al empleado:**
 - Le avisa si entra a un sitio que imita a otro (`micros0ft-login.com`) y le marca las letras falsas.
 - Le cierra la página si escribe su clave corporativa en un sitio no autorizado.
 - Le permite reportar un sitio desde el botón de la extensión, o un enlace con clic derecho, sin abrirlo.
 
 **A TI:** le muestra qué claves hay que cambiar y qué sitios falta revisar. Un clic bloquea un sitio en todos los equipos en cerca de un minuto.
+
+![Panel de TI](docs/panel.png)
 
 ## Probarlo en tu equipo
 

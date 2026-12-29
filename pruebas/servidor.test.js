@@ -62,6 +62,8 @@ test('del reporte al bloqueo para todos', async () => {
   r = (await pedir('/api/resumen', panel)).datos;
   assert.equal(r.pendientes.length, 0);
   assert.equal(r.decisiones[0].detenidos, 1);
+  assert.equal(r.actividad.length, 14);
+  assert.partialDeepStrictEqual(r.actividad.at(-1), { frenados: 0, riesgos: 1 }); // 1 ignoro y 1 bloqueo: el bloqueo compensa el aviso previo
 });
 
 test('no deja bloquear por error un sitio oficial', async () => {

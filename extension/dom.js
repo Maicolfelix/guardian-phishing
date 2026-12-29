@@ -8,8 +8,12 @@ export function el(etiqueta, propiedades = {}, ...hijos) {
 }
 
 // La dirección con las letras falsas resaltadas frente a la real.
-export function direccion(host, real) {
+export function direccion(host, real, gigante = false) {
   const legible = host.split('.').map(decodificarPunycode).join('.');
-  const partes = real ? diferencias(legible, real).map(([t, igual]) => (igual ? t : el('mark', {}, t))) : [legible];
-  return el('span', { className: 'direccion', translate: false }, ...partes);
+  const www = legible.startsWith('www.') ? 'www.' : ''; // no es parte del engaño
+  const partes = real ? [www, ...diferencias(legible.slice(www.length), real).map(([t, igual]) => (igual ? t : el('mark', {}, t)))] : [legible];
+  const span = el('span', { className: gigante ? 'direccion gigante' : 'direccion', translate: false }, ...partes);
+  // El tamaño gigante se ajusta para que la dirección quepa en una línea. La real usa el mismo largo y así quedan alineadas.
+  if (gigante) span.style.setProperty('--largo', gigante === true ? legible.length : gigante);
+  return span;
 }

@@ -12,9 +12,14 @@ async function salir() {
   chrome.tabs.remove(pestana.id);
 }
 const boton = (texto, clase, onclick) => el('button', { type: 'button', className: clase, onclick }, texto);
-const comparar = (etiqueta) => el('dl', { className: 'comparar' },
-  el('dt', {}, etiqueta), el('dd', {}, direccion(host, real)),
-  ...(real ? [el('dt', {}, 'La dirección real es'), el('dd', {}, direccion(real))] : []));
+const comparar = (etiqueta) => {
+  const falsa = direccion(host, real, true);
+  const largo = Math.max(falsa.textContent.length, 12);
+  falsa.style.setProperty('--largo', largo);
+  return el('dl', {},
+    el('dt', {}, etiqueta), el('dd', {}, falsa),
+    ...(real ? [el('dt', {}, 'La dirección real es'), el('dd', {}, direccion(real, undefined, largo))] : []));
+};
 
 const vistas = {
   sospechoso: () => [
@@ -46,6 +51,8 @@ const vistas = {
   ],
 };
 
-const vista = vistas[parametros.get('tipo')]?.() ?? [];
+const tipo = parametros.get('tipo');
+const vista = vistas[tipo]?.() ?? [];
+document.body.classList.add(tipo);
 document.getElementById('aviso').replaceChildren(...vista);
 document.title = vista[0]?.textContent ?? document.title;

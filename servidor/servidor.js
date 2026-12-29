@@ -121,6 +121,12 @@ function resumen() {
   return {
     empresa: empresa.empresa,
     claves: db.prepare("SELECT id, usuario, host, fecha FROM eventos WHERE tipo = 'clave' AND NOT resuelto ORDER BY fecha DESC").all(),
+    // Quien entró a pesar del aviso generó dos eventos: cuenta como riesgo y no como frenado.
+    actividad: db.prepare(`
+      WITH RECURSIVE dias (dia) AS (
+        SELECT date('now', 'localtime', '-13 days') UNION ALL SELECT date(dia, '+1 day') FROM dias WHERE dia < date('now', 'localtime'))
+      SELECT dia, MAX(0, TOTAL(tipo IN ('aviso', 'bloqueo')) - TOTAL(tipo = 'ignoro')) AS frenados, TOTAL(tipo IN ('ignoro', 'clave')) AS riesgos
+      FROM dias LEFT JOIN eventos ON date(fecha, 'localtime') = dia AND fecha >= date('now', '-15 days') GROUP BY dia ORDER BY dia`).all(),
     // Un sitio marcado como seguro vuelve a la lista si alguien lo reporta de nuevo: pudieron hackearlo después.
     pendientes: casos.filter((c) => !c.lista || (c.lista === 'confiable' && c.nuevos > 0)),
     decisiones: db.prepare(`SELECT d.*, (SELECT COUNT(*) FROM eventos e WHERE e.tipo = 'bloqueo'
@@ -160,6 +166,7 @@ const rutas = {
   'GET /': [exigirPanel, archivo('panel.html', 'text/html')],
   'GET /panel.js': [exigirPanel, archivo('panel.js', 'text/javascript')],
   'GET /detector.js': [exigirPanel, archivo('../extension/detector.js', 'text/javascript')],
+  'GET /icono.png': [exigirPanel, archivo('../extension/icono.png', 'image/png')],
   'GET /dom.js': [exigirPanel, archivo('../extension/dom.js', 'text/javascript')],
   'GET /estilo.css': [exigirPanel, archivo('../extension/estilo.css', 'text/css')],
   'GET /api/resumen': [exigirPanel, resumen],
@@ -169,7 +176,7 @@ const rutas = {
 };
 
 const servidor = createServer(async (req, res) => {
-  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
@@ -180,7 +187,7 @@ const servidor = createServer(async (req, res) => {
     const [exigir, atender] = ruta;
     exigir(req);
     const r = await atender(req, url);
-    if (r?.cuerpo) return res.setHeader('Content-Type', `${r.tipo}; charset=utf-8`).end(r.cuerpo);
+    if (r?.cuerpo) return res.setHeader('Content-Type', r.tipo.startsWith('image/') ? r.tipo : `${r.tipo}; charset=utf-8`).end(r.cuerpo);
     res.setHeader('Content-Type', 'application/json').end(JSON.stringify(r ?? { ok: true }));
   } catch (e) {
     if (!e.estado) console.error(e);
