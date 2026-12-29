@@ -102,7 +102,7 @@ function imita(palabra, marca) {
   return Math.abs(palabra.length - marca.length) <= tolerancia && distancia(palabra, marca) <= tolerancia;
 }
 
-// Devuelve { nivel: 'ok' | 'sospechoso' | 'bloqueado', razon, host }.
+// Devuelve { nivel: 'ok' | 'sospechoso' | 'bloqueado', razon, host, real? }.
 export function analizar(url, config) {
   const { protocol, hostname } = new URL(url);
   const host = hostname.replace(/\.$/, '');
@@ -119,7 +119,7 @@ export function analizar(url, config) {
   });
   for (const { nombre, dominios } of config.marcas) {
     if (palabras.some((p) => imita(p, esqueleto(nombre)))) {
-      return { nivel: 'sospechoso', razon: `Se parece a ${nombre}, pero su dirección real es ${dominios[0]}.`, host };
+      return { nivel: 'sospechoso', razon: `Se parece a ${nombre}, pero su dirección real es ${dominios[0]}.`, host, real: dominios[0] };
     }
   }
   return ok;
@@ -138,4 +138,24 @@ export function limpiarUrl(url) {
   }
   if (!/^https?:$/.test(u.protocol)) throw new TypeError('Solo se aceptan direcciones http o https');
   return u.origin + u.pathname;
+}
+
+// Compara la dirección con la real, letra por letra: [['micros', true], ['0', false], ['ft', true], ...].
+export function diferencias(host, real) {
+  const comun = Array.from({ length: host.length + 1 }, () => new Array(real.length + 1).fill(0));
+  for (let i = host.length - 1; i >= 0; i--) {
+    for (let j = real.length - 1; j >= 0; j--) {
+      comun[i][j] = host[i] === real[j] ? comun[i + 1][j + 1] + 1 : Math.max(comun[i + 1][j], comun[i][j + 1]);
+    }
+  }
+  const tramos = [];
+  for (let i = 0, j = 0; i < host.length;) {
+    const igual = host[i] === real[j];
+    if (!igual && j < real.length && comun[i][j + 1] > comun[i + 1][j]) { j++; continue; }
+    if (tramos.at(-1)?.[1] === igual) tramos.at(-1)[0] += host[i];
+    else tramos.push([host[i], igual]);
+    i++;
+    if (igual) j++;
+  }
+  return tramos;
 }

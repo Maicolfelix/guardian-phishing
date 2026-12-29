@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel de phishing</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/estilo.css">
+  <script type="module" src="/panel.js"></script>
+</head>
+<body>
+  <div class="panel">
+    <header>
+      <h1 id="titulo">Panel de phishing</h1>
+      <form class="bloquear-manual" id="manual">
+        <label for="dominio">Bloquear un sitio para todos</label>
+        <div><input id="dominio" placeholder="sitio-falso.com" autocomplete="off" spellcheck="false" required><button>Bloquear</button></div>
+      </form>
+    </header>
+    <p class="mensaje" id="mensaje" role="status"></p>
+    <main id="contenido"></main>
+  </div>
+</body>
+</html>

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { domainToASCII } from 'node:url';
-import { analizar, decodificarPunycode, dominioBase, limpiarUrl } from '../extension/detector.js';
+import { analizar, decodificarPunycode, diferencias, dominioBase, limpiarUrl } from '../extension/detector.js';
 
 const config = { ...JSON.parse(readFileSync(new URL('../servidor/empresa.json', import.meta.url))), bloqueados: ['malo.com'] };
 const nivel = (url) => analizar(url.includes('://') ? url : `https://${url}/`, config).nivel;
@@ -51,4 +51,11 @@ test('limpia enlaces envueltos y datos personales', () => {
   assert.equal(limpiarUrl('https://google.com@malo.com/p?token=1#z'), 'https://malo.com/p');
   assert.equal(limpiarUrl('https://google.malo.com/url?q=https://bancolombia.com/'), 'https://google.malo.com/url');
   assert.throws(() => limpiarUrl('javascript:alert(1)'));
+});
+
+test('marca las letras que cambian', () => {
+  const marcar = (host, real) => diferencias(host, real).map(([t, igual]) => (igual ? t : `[${t}]`)).join('');
+  assert.equal(marcar('micros0ft-login.com', 'microsoft.com'), 'micros[0]ft[-login].com');
+  assert.equal(marcar('bancolombia.com.verificar.xyz', 'bancolombia.com'), 'bancolombia.com[.verificar.xyz]');
+  assert.equal(marcar('bancolomba.com', 'bancolombia.com'), 'bancolomba.com');
 });
