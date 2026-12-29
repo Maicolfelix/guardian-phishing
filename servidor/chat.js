@@ -77,10 +77,16 @@ const mensajeDominios = (filas) => ({
   ],
 });
 
+const mensajeCertificado = (vence) => ({
+  titulo: Date.parse(vence) < Date.now() ? 'El certificado de Guardián venció' : `El certificado de Guardián vence el ${cuando(vence, { dateStyle: 'medium' })}`,
+  lineas: ['Con el certificado vencido nadie puede entrar al panel, y la extensión deja de recibir bloqueos y de enviar alertas. Renuévalo en el servidor.'],
+});
+
 export const crearTablas = (db) => db.exec("CREATE TABLE IF NOT EXISTS avisados (clave TEXT PRIMARY KEY, fecha TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ')))");
 
 // Envía lo que sigue pendiente en el panel y todavía no se avisó. Si el envío falla no se marca, y sale en el siguiente intento.
-export async function despachar(db, enlace, pedir) {
+// certificadoPorVencer: la fecha, solo si ya hay que avisar.
+export async function despachar(db, enlace, pedir, certificadoPorVencer) {
   const claves = db.prepare(`SELECT id AS clave, usuario, host, fecha FROM eventos
     WHERE tipo = 'clave' AND NOT resuelto AND id NOT IN (SELECT clave FROM avisados) ORDER BY fecha`);
   // Un dominio ya avisado se avisa otra vez solo si después activa el correo.
@@ -96,5 +102,10 @@ export async function despachar(db, enlace, pedir) {
       await enviar(enlace, mensaje(filas), pedir);
       for (const f of filas) marcar.run(f.clave);
     }
+  }
+  const aviso = `certificado:${certificadoPorVencer}`;
+  if (certificadoPorVencer && !db.prepare('SELECT 1 FROM avisados WHERE clave = ?').get(aviso)) {
+    await enviar(enlace, mensajeCertificado(certificadoPorVencer), pedir);
+    marcar.run(aviso);
   }
 }

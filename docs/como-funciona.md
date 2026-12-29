@@ -288,6 +288,7 @@ Después de cualquier cambio ejecuta `npm test`: la prueba incluye imitaciones q
 | `servidor/simulador.js`, `correo.js` | Crea los simulacros y envía los correos. |
 | `servidor/plantillas.json` | Los correos de práctica y sus pistas. |
 | `servidor/simulacros.js`, `leccion.js`, `carta.js` | Página de TI para los simulacros y lección del empleado. |
+| `servidor/certificado.js` | Lee y revisa el certificado de HTTPS. |
 | `servidor/acceso.js` | Usuarios, claves, sesiones, invitaciones e historial. |
 | `servidor/verificacion.js` | Reglas de la verificación de pagos y del directorio. |
 | `servidor/pagos.js`, `usuarios.js`, `ingresar.js` | Páginas de pagos, usuarios e ingreso. |

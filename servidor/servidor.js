@@ -1,10 +1,13 @@
 // Servidor del panel de TI. Sin dependencias: http y sqlite vienen con Node.
 import { createServer } from 'node:http';
+import { createServer as createServerHttps } from 'node:https';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { analizar, dominioBase, esDe, limpiarUrl } from '../extension/detector.js';
+import { leerCertificado } from './certificado.js';
 import { crearTablas, vigilar } from './vigilante.js';
 import { abrirCorreo } from './correo.js';
 import * as simulador from './simulador.js';
@@ -13,10 +16,22 @@ import * as verificacion from './verificacion.js';
 import { PRUEBA, crearTablas as crearTablasChat, despachar, enviar, servicioDe } from './chat.js';
 
 const AQUI = import.meta.dirname;
+const DATOS = process.env.DATOS ?? join(AQUI, 'datos');
+// Una tarea programada o un servicio no tienen dónde escribir variables: se leen de datos/guardian.env. Lo que ya venga en el entorno manda.
+const rutaAjustes = join(DATOS, 'guardian.env');
+if (existsSync(rutaAjustes)) {
+  // El Bloc de notas puede guardar una marca invisible al principio, y sin quitarla se pierde la primera línea.
+  for (const [nombre, valor] of Object.entries(parseEnv(readFileSync(rutaAjustes, 'utf8').replace(/^\uFEFF/, '')))) process.env[nombre] ??= valor;
+}
 const PUERTO = Number(process.env.PUERTO ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const DATOS = process.env.DATOS ?? join(AQUI, 'datos');
 const SIN_CONSULTAS = !!process.env.SIN_CONSULTAS; // no preguntar nada a internet
+const { CERTIFICADO, LLAVE } = process.env;
+
+const detener = (motivo) => { console.error(motivo); process.exit(1); };
+if (!CERTIFICADO !== !LLAVE) detener('Para usar HTTPS hacen falta los dos: CERTIFICADO y LLAVE.');
+let certificado, errorCertificado = '';
+if (CERTIFICADO) try { certificado = leerCertificado(CERTIFICADO, LLAVE); } catch (e) { detener(e.message); }
 
 mkdirSync(DATOS, { recursive: true });
 const empresa = JSON.parse(readFileSync(process.env.EMPRESA ?? join(AQUI, 'empresa.json'), 'utf8'));
@@ -103,7 +118,7 @@ async function avisarChat() {
   if (!secretos.chat || chat.enviando) return;
   chat.enviando = true;
   try {
-    await despachar(db, secretos.chat.enlace);
+    await despachar(db, secretos.chat.enlace, fetch, certificado?.porVencer() && certificado.vence);
     chat.error = '';
   } catch (e) {
     if (chat.error !== e.message) console.error('Alertas por chat:', e.message);
@@ -231,6 +246,22 @@ function decidir({ dominio, lista }) {
     ON CONFLICT (dominio) DO UPDATE SET lista = excluded.lista, fecha = strftime('%Y-%m-%dT%H:%M:%fZ')`).run(host, lista);
 }
 
+// Las renovaciones llegan cada pocas semanas. Se toman sin reiniciar, porque reiniciar saca a todos.
+function renovarCertificado() {
+  try {
+    const nuevo = leerCertificado(CERTIFICADO, LLAVE);
+    errorCertificado = '';
+    if (nuevo.cert.equals(certificado.cert)) return;
+    servidor.setSecureContext({ cert: nuevo.cert, key: nuevo.key });
+    certificado = nuevo;
+    console.log(`Certificado renovado. Vence el ${certificado.vence.slice(0, 10)}.`);
+  } catch (e) {
+    // Sigue con el anterior. También pasa un instante mientras se copian los dos archivos.
+    if (errorCertificado !== e.message) console.error('Certificado:', e.message);
+    errorCertificado = e.message;
+  }
+}
+
 function resumen() {
   const base = { ...empresa, bloqueados: [] };
   const casos = db.prepare(`
@@ -251,6 +282,7 @@ function resumen() {
     ...analizar(`https://${v.dominio}/`, base), real: v.original,
   }));
   return {
+    certificado: certificado && { vence: certificado.vence, porVencer: certificado.porVencer(), error: errorCertificado },
     vigilante: {
       ...vigilancia,
       revisiones: (empresa.vigilar ?? []).map((original) => ({ original, ...db.prepare('SELECT fecha, probados FROM revisiones WHERE original = ?').get(original) })),
@@ -386,11 +418,12 @@ const rutas = {
   'POST /api/claves': [exigirPanel, async (req) => { db.prepare("UPDATE eventos SET resuelto = 1 WHERE tipo = 'clave' AND id = ?").run(String((await leerJson(req)).id)); }],
 };
 
-const servidor = createServer(async (req, res) => {
+async function responder(req, res) {
   res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
+  if (certificado) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   try {
     const url = new URL(req.url, 'http://servidor');
     const ruta = rutas[`${req.method} ${url.pathname.replace(/^\/s\/[\w-]+$/, '/s/')}`];
@@ -403,10 +436,26 @@ const servidor = createServer(async (req, res) => {
     if (!e.estado) console.error(e);
     res.writeHead(e.estado ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: e.estado ? e.message : 'Error interno' }));
   }
-});
+}
+
+const servidor = certificado ? createServerHttps({ cert: certificado.cert, key: certificado.key }, responder) : createServer(responder);
+
+servidor.on('error', (e) => detener({
+  EADDRINUSE: `Otro programa ya usa el puerto ${PUERTO}. Ciérralo o cambia PUERTO.`,
+  EACCES: `El sistema no deja usar el puerto ${PUERTO}. En Windows suele tenerlo otro servidor web, como IIS. En Linux, a esta cuenta le falta permiso para puertos menores a 1024.`,
+  EADDRNOTAVAIL: `Este equipo no tiene la dirección ${HOST}. Revisa HOST.`,
+}[e.code] ?? e.message));
 
 servidor.listen(PUERTO, HOST, () => {
-  console.log(`Panel: http://${HOST}:${servidor.address().port}`);
+  const { port } = servidor.address();
+  if (certificado) {
+    console.log(`Panel: https://${certificado.nombres.find((n) => !n.startsWith('*')) ?? certificado.nombres[0] ?? HOST}${port === 443 ? '' : `:${port}`}`);
+    console.log(`Certificado para ${certificado.nombres.join(', ')}. Vence el ${certificado.vence.slice(0, 10)}.`);
+    setInterval(renovarCertificado, 60_000);
+  } else {
+    console.log(`Panel: http://${HOST}:${port}`);
+    if (!['127.0.0.1', '::1', 'localhost'].includes(HOST)) console.log('Sin CERTIFICADO, nadie podrá entrar desde otro equipo, salvo que haya un proxy con HTTPS adelante.');
+  }
   console.log(`${acceso.hayUsuarios(db) ? 'La clave de la extensión está' : 'Para crear la primera cuenta usa clavePanel. Está'} en ${rutaSecretos}`);
   avisarChat();
   setInterval(avisarChat, 60_000); // reintenta lo que no salió
