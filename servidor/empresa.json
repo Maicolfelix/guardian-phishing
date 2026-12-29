@@ -1,0 +1,24 @@
+{
+  "empresa": "Mi Empresa",
+  "correo": "miempresa.com",
+  "acceso": ["miempresa.com", "accounts.google.com", "login.microsoftonline.com", "login.live.com"],
+  "marcas": [
+    { "nombre": "miempresa", "dominios": ["miempresa.com"] },
+    { "nombre": "google", "dominios": ["google.com", "google.com.co", "google.es"] },
+    { "nombre": "gmail", "dominios": ["gmail.com"] },
+    { "nombre": "microsoft", "dominios": ["microsoft.com", "microsoftonline.com", "live.com"] },
+    { "nombre": "office365", "dominios": ["office.com", "office365.com"] },
+    { "nombre": "outlook", "dominios": ["outlook.com"] },
+    { "nombre": "whatsapp", "dominios": ["whatsapp.com", "whatsapp.net"] },
+    { "nombre": "facebook", "dominios": ["facebook.com"] },
+    { "nombre": "instagram", "dominios": ["instagram.com"] },
+    { "nombre": "linkedin", "dominios": ["linkedin.com"] },
+    { "nombre": "paypal", "dominios": ["paypal.com"] },
+    { "nombre": "netflix", "dominios": ["netflix.com"] },
+    { "nombre": "bancolombia", "dominios": ["bancolombia.com", "bancolombia.com.co"] },
+    { "nombre": "davivienda", "dominios": ["davivienda.com"] },
+    { "nombre": "nequi", "dominios": ["nequi.com.co", "nequi.com"] },
+    { "nombre": "dian", "dominios": ["dian.gov.co"] }
+  ],
+  "confiables": ["sharepoint.com", "office.net", "slack.com", "atlassian.net", "zoom.us", "okta.com", "zendesk.com", "salesforce.com"]
+}
