@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Guardián contra phishing",
+  "version": "0.1.0",
+  "description": "Avisa si un sitio imita a otro, protege tu clave corporativa y te deja reportar enlaces sospechosos.",
+  "minimum_chrome_version": "123",
+  "icons": { "128": "icono.png" },
+  "action": { "default_popup": "ventana.html", "default_title": "Reportar un sitio sospechoso" },
+  "options_ui": { "page": "ajustes.html", "open_in_tab": true },
+  "background": { "service_worker": "fondo.js", "type": "module" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["contenido.js"], "run_at": "document_start", "all_frames": true, "match_origin_as_fallback": true }
+  ],
+  "storage": { "managed_schema": "politica.json" },
+  "permissions": ["storage", "webNavigation", "declarativeNetRequest", "contextMenus", "notifications", "alarms", "identity", "identity.email"],
+  "host_permissions": ["<all_urls>"]
+}

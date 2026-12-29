@@ -53,12 +53,23 @@ const configExtension = () => ({
   bloqueados: enLista('bloqueado'),
 });
 
+// Directorio oficial de IANA: qué servidor responde por cada terminación (.com, .org, ...). Algunas, como .co, no publican este dato.
+let directorio;
+async function servidorRdap(terminacion) {
+  directorio ??= fetch('https://data.iana.org/rdap/dns.json', { signal: AbortSignal.timeout(8000) }).then((r) => r.json());
+  try {
+    return (await directorio).services.find(([t]) => t.includes(terminacion))?.[1].find((u) => u.startsWith('https://'));
+  } catch (e) { directorio = undefined; throw e; }
+}
+
 // La fecha de registro es de las mejores pistas: casi todo el phishing usa dominios de pocos días.
 async function consultarRegistro(dominio) {
   if (process.env.SIN_RDAP || esDe(dominio, oficiales) || !/^[a-z0-9.-]+\.[a-z][a-z0-9-]+$/.test(dominio)) return;
   if (db.prepare('SELECT 1 FROM registros WHERE dominio = ?').get(dominio)) return;
   try {
-    const r = await fetch(`https://rdap.org/domain/${dominio}`, { signal: AbortSignal.timeout(8000) });
+    const base = await servidorRdap(dominio.split('.').at(-1));
+    if (!base) return;
+    const r = await fetch(new URL(`domain/${dominio}`, base), { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return;
     const creado = (await r.json()).events?.find((e) => e.eventAction === 'registration')?.eventDate;
     if (!Number.isNaN(Date.parse(creado))) db.prepare('INSERT OR IGNORE INTO registros VALUES (?, ?)').run(dominio, creado);
