@@ -19,6 +19,21 @@ beforeEach(() => {
   tablasVigilante(db); tablasChat(db);
 });
 
+test('avisa una sola vez que el certificado está por vencer', async () => {
+  const vence = '2027-01-08T00:00:00.000Z';
+  await despachar(db, SLACK, pedir, undefined);
+  assert.equal(enviados.length, 0);
+  estado = 500;
+  await assert.rejects(despachar(db, SLACK, pedir, vence));
+  estado = 200;
+  await despachar(db, SLACK, pedir, vence);
+  await despachar(db, SLACK, pedir, vence);
+  assert.equal(enviados.length, 1);
+  assert.match(enviados[0].text, /certificado de Guardián/);
+  await despachar(db, SLACK, pedir, '2027-04-08T00:00:00.000Z');
+  assert.equal(enviados.length, 2, 'el certificado siguiente se avisa aparte');
+});
+
 test('solo acepta enlaces de los tres servicios', () => {
   assert.deepEqual([SLACK, GOOGLE, TEAMS].map(servicioDe), ['Slack', 'Google Chat', 'Teams']);
   for (const malo of ['', 'hola', 'http://hooks.slack.com/services/a', 'https://hooks.slack.com/otra', 'https://hooks.slack.com:8443/services/a', 'https://hooks.slack.com@127.0.0.1/services/a',

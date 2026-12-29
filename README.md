@@ -49,6 +49,8 @@ node ejemplos/vigilar.js tudominio.com
 
 ## Usarlo con los datos de tu empresa
 
+Así funciona en tu propio equipo. Para que lo usen otras personas, sigue la [guía de instalación](docs/instalacion.md).
+
 1. Edita `servidor/empresa.json` (ver abajo).
 2. Ejecuta `npm start` y abre http://127.0.0.1:8787. La primera vez pide `clavePanel`, que está en `servidor/datos/secretos.json`, para crear tu cuenta de TI. A los demás los agregas en **Usuarios**.
 3. En `edge://extensions` o `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona la carpeta `extension`.
@@ -75,10 +77,10 @@ Reinicia el servidor después de cambiarlo.
 
 ## Llevarlo a una empresa
 
-- Pon el servidor detrás de HTTPS y solo dentro de la red o VPN. Variables: `HOST`, `PUERTO` y `DATOS`. La extensión no acepta `http://`, salvo en el mismo equipo.
-- Publica la extensión como privada en Chrome Web Store o Edge Add-ons e instálala con la política `ExtensionInstallForcelist`.
-- Envía la configuración por política (`3rdparty` → `extensions` → ID → `policy`), con los campos de `extension/politica.json`. Así nadie tiene que escribir nada.
-- El panel solo guarda la sesión con HTTPS o en el mismo equipo. Con `http://` desde otro equipo no se puede entrar.
+**[Guía de instalación](docs/instalacion.md)**, para Windows o Linux: el nombre, el certificado, dejarlo siempre encendido, comprobarlo desde otro equipo y mantenerlo.
+
+- Desde otro equipo solo se puede entrar con HTTPS, y la extensión tampoco acepta `http://`.
+- Úsalo dentro de la red o VPN de la empresa, no en internet.
 - Avísales a los empleados qué registra la herramienta antes de instalarla.
 
 ## Privacidad

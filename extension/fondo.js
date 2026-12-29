@@ -160,7 +160,7 @@ const acciones = {
   },
   async configurar({ ajustes: nuevos }) {
     await guardar({ ajustes: nuevos });
-    try { await sincronizar(); return {}; } catch (e) { return { error: ['TypeError', 'TimeoutError'].includes(e.name) ? 'No hay respuesta en esa dirección. Revisa que el panel esté encendido.' : e.message }; }
+    try { await sincronizar(); return {}; } catch (e) { return { error: ['TypeError', 'TimeoutError'].includes(e.name) ? 'No hay respuesta en esa dirección. Ábrela en otra pestaña: si el navegador dice que la conexión no es segura, el certificado no sirve. Si no carga, el panel está apagado o fuera de tu red.' : e.message }; }
   },
   async estado() {
     const config = await leer('config');

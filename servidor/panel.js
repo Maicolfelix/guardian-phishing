@@ -109,6 +109,12 @@ const verChat = ({ servicio, error, ultima }) => el('section', {},
       boton('Desconectar', 'discreto', () => hacer('/api/chat', { enlace: null }, `${servicio} ya no recibirá alertas.`))),
   ] : [conectarChat]));
 
+// Solo aparece cuando hay algo que hacer.
+const verCertificado = ({ vence, porVencer, error }) => (porVencer || error) && el('section', {},
+  el('h2', {}, 'Certificado del servidor'),
+  el('p', { className: 'alerta' }, `Vence el ${new Date(vence).toLocaleDateString('es', { dateStyle: 'long' })}. Si no se renueva, nadie podrá entrar aquí y la extensión dejará de recibir bloqueos y de enviar alertas.`),
+  error && el('p', { className: 'hechos' }, `El archivo nuevo no sirve, y se sigue usando el anterior. ${error}`));
+
 const verDecision = (d) => el('li', { className: 'decidido' },
   direccion(d.dominio),
   el('p', {}, el('strong', { className: d.lista }, d.lista === 'bloqueado' ? 'Bloqueado' : 'Seguro'),
@@ -164,6 +170,7 @@ async function actualizar() {
         el('h2', {}, 'También por decidir'),
         resto.length ? el('ul', {}, ...resto.map((c) => verCaso(c))) : el('p', { className: 'vacio' }, 'Nada más por ahora.')),
       el('div', {},
+        datos.certificado && verCertificado(datos.certificado),
         verActividad(datos.actividad),
         verVigilante(datos.vigilante),
         verChat(datos.chat),
