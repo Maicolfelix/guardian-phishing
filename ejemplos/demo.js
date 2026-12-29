@@ -80,7 +80,7 @@ const guia = pagina('Guía de la demostración', `
 <p>Los correos llegan a <a href="/buzon" target="_blank">este buzón de mentira</a>. Haz clic en unos y reporta otros con clic derecho. Luego mira el resultado por equipo.</p>
 <h2>6. Frena un cambio de cuenta falso</h2>
 <p>Un correo dice que Papelería Andina cambió de banco. Abre una <strong>ventana privada</strong>, entra al <a href="${PANEL}/pagos">panel</a> como <code>laura@miempresa.com</code> y registra el pedido con la cuenta terminada en <code>4821</code>. En «Correo desde el que llegó» escribe <code>pagos@bancol0mbia.com</code>.</p>
-<p>Haz de cuenta que llamaste. Escribe otros 4 dígitos y mira qué pasa. Luego escribe los correctos. Laura no puede aprobarlo: sal y entra como <code>jorge@miempresa.com</code>.</p>
+<p>Haz de cuenta que llamaste. Escribe otros 4 dígitos y mira qué pasa. Luego escribe los correctos. Laura no puede aprobarlo, así que a Jorge le llega un aviso: míralo en el <a href="/buzon" target="_blank">buzón</a>. No trae enlaces ni detalles del pago. Sal y entra como <code>jorge@miempresa.com</code>.</p>
 <h2>7. Navega normal</h2>
 <p>Visita los sitios que usas a diario. La extensión no debe molestarte.</p>
 <h2>Al terminar</h2>
@@ -95,7 +95,7 @@ const sitios = createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   // La guía muestra claves, por eso solo responde en localhost y nunca con otro nombre.
   if (host === 'localhost' && req.url === '/buzon') return res.end(pagina(`Buzón (${buzon.mensajes.length})`, `<main class="ancho guia"><h1>Buzón de mentira</h1>
-<p>${buzon.mensajes.length ? 'Todo lo que envió el simulador, del más nuevo al más viejo.' : 'Todavía no ha llegado nada. Envía un simulacro y recarga esta página.'}</p>
+<p>${buzon.mensajes.length ? 'Todos los correos que envió el panel, del más nuevo al más viejo.' : 'Todavía no ha llegado nada. Haz el paso 5 o el 6 y recarga esta página.'}</p>
 ${buzon.mensajes.toReversed().map((m) => `<h2>${m.asunto}</h2><p>Para ${m.para}, de ${m.de.replace('<', '&lt;')}</p>${m.html.match(/<table.*<\/table>/s)[0].replaceAll('<a ', '<a target="_blank" ')}`).join('')}</main>`));
   if (host === 'localhost') return res.end(guia);
   if (req.url.startsWith('/listo')) return res.end(pagina('Listo', '<main class="ancho guia"><h1>Listo</h1><p>Es una página de prueba. Vuelve a la guía para seguir.</p></main>'));

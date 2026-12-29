@@ -1,8 +1,10 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
+import { crearBuzon } from '../ejemplos/buzon.js';
 import { crearTablas as crearAcceso } from '../servidor/acceso.js';
-import { crearTablas, decidir, decidirContacto, llamar, proponerContacto, registrar, ver } from '../servidor/verificacion.js';
+import { avisar, avisos, crearTablas, decidir, decidirContacto, llamar, proponerContacto, registrar, ver } from '../servidor/verificacion.js';
 
 const empresa = { marcas: [{ nombre: 'bancolombia', dominios: ['bancolombia.com'] }], confiables: [], acceso: [] };
 const persona = (nombre, pagos) => ({ correo: `${nombre}@miempresa.com`, nombre, pagos });
@@ -13,7 +15,7 @@ beforeEach(() => {
   db = new DatabaseSync(':memory:');
   crearAcceso(db);
   crearTablas(db);
-  for (const u of [laura, jorge, elena]) db.prepare('INSERT INTO usuarios (correo, nombre, pagos) VALUES (?, ?, ?)').run(u.correo, u.nombre, u.pagos);
+  for (const u of [laura, jorge, elena]) db.prepare("INSERT INTO usuarios (correo, nombre, pagos, clave) VALUES (?, ?, ?, 'x')").run(u.correo, u.nombre, u.pagos);
   proponerContacto(db, laura, { nombre: 'Papelería Andina', telefono: '+57 601 555 0142', origen: 'Contrato de 2024' });
   decidirContacto(db, jorge, { id: 1, aprobar: true });
 });
@@ -89,4 +91,54 @@ test('nunca guarda una cuenta completa ni acepta datos a medias', () => {
 test('el historial no se puede cambiar ni borrar', () => {
   assert.throws(() => db.exec("UPDATE historial SET quien = 'otro'"), /no se modifica/);
   assert.throws(() => db.exec('DELETE FROM historial'), /no se borra/);
+});
+
+const abrirBuzon = async (t, opciones) => {
+  const { servidor, mensajes } = crearBuzon(opciones);
+  t.after(() => servidor.close());
+  await once(servidor.listen(0, '127.0.0.1'), 'listening');
+  return { mensajes, correo: { servidor: '127.0.0.1', puerto: servidor.address().port, usuario: '', clave: '', remitente: 'avisos@miempresa.com' } };
+};
+
+test('avisa una vez a cada quien que puede aprobar, sin enlaces ni detalles', async (t) => {
+  const { mensajes, correo } = await abrirBuzon(t);
+  const enviar = async () => { mensajes.length = 0; await avisar(db, correo, 'Mi Empresa'); return mensajes.map((m) => m.para); };
+  registrar(db, laura, cuenta);
+  assert.deepEqual(await enviar(), [], 'antes de la llamada no hay nada que aprobar');
+  llamar(db, elena, { ...confirma, dato: '4821' });
+  assert.deepEqual(await enviar(), ['jorge@miempresa.com'], 'ni a quien registró ni a quien llamó');
+  assert.deepEqual(pedido().avisados, ['jorge']);
+
+  const [{ asunto, texto, html, crudo, de }] = mensajes;
+  assert.match(de, /Guardián de Mi Empresa <avisos@miempresa\.com>/);
+  assert.match(crudo, /^Auto-Submitted: auto-generated/m);
+  for (const parte of [asunto, texto, html]) assert.doesNotMatch(parte, /https?:|www\.|href|<a |miempresa\.com|4821|Papeler|Marta|laura|elena|555/i);
+  assert.match(texto, /Un pedido de pago/);
+  assert.deepEqual(await enviar(), [], 'no se repite');
+
+  for (const id of [2, 3]) { registrar(db, laura, pago); llamar(db, laura, { ...confirma, id, dato: '12500000' }); }
+  db.prepare("UPDATE usuarios SET clave = NULL WHERE correo = 'elena@miempresa.com'").run();
+  assert.deepEqual(await enviar(), ['jorge@miempresa.com'], 'elena no puede entrar todavía');
+  assert.match(mensajes[0].texto, /^2 pedidos de pago/);
+  assert.doesNotMatch(mensajes[0].texto, /12|COP|Carlos/);
+  db.exec("UPDATE usuarios SET clave = 'x'");
+  decidir(db, jorge, { id: 2, aprobar: true });
+  assert.deepEqual(await enviar(), ['elena@miempresa.com']);
+  assert.match(mensajes[0].texto, /^Un pedido/, 'el que ya se aprobó no cuenta');
+  db.exec("UPDATE usuarios SET activo = 0; DELETE FROM avisos_pago");
+  assert.deepEqual(await enviar(), [], 'nunca a una cuenta desactivada');
+});
+
+test('si el correo falla se reintenta, y una dirección que no existe no detiene a las demás', async (t) => {
+  const { mensajes, correo } = await abrirBuzon(t, { rechazar: (para) => (para.startsWith('elena') ? '550 no existe' : null) });
+  registrar(db, laura, cuenta);
+  llamar(db, laura, { ...confirma, dato: '4821' });
+  await assert.rejects(avisar(db, { ...correo, puerto: 1 }, 'Mi Empresa'), /no responde/);
+  assert.equal(avisos(db).faltan.length, 2);
+  await avisar(db, correo, 'Mi Empresa');
+  assert.deepEqual(mensajes.map((m) => m.para), ['jorge@miempresa.com']);
+  assert.deepEqual(avisos(db), { faltan: [], rechazados: ['elena@miempresa.com'] });
+  assert.deepEqual(pedido().avisados, ['jorge']);
+  decidir(db, jorge, { id: 1, aprobar: true });
+  assert.deepEqual(avisos(db), { faltan: [], rechazados: [] }, 'una vez aprobado ya no es un problema');
 });

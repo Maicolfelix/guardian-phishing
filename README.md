@@ -18,6 +18,7 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 **A quienes pagan:**
 - Antes de cambiar la cuenta de un proveedor o hacer una transferencia urgente, les muestra a qué número llamar: el que la empresa ya tenía, no el del mensaje.
 - Exige que otra persona lo apruebe, y guarda quién registró, quién llamó y quién aprobó.
+- Le avisa por correo a quien puede aprobar, sin enlaces ni detalles del pago.
 
 ![Panel de TI](docs/panel.png)
 
@@ -58,7 +59,7 @@ Así funciona en tu propio equipo. Para que lo usen otras personas, sigue la [gu
 
 5. En el panel, busca **Alertas por chat** y pega el enlace del webhook de un canal privado de TI. Ahí mismo dice cómo obtenerlo. Es opcional.
 6. Para hacer simulacros, abre **Simulacros** y conecta tu servidor de correo. Antes lee [cómo hacerlos bien](docs/como-funciona.md#el-simulador-de-phishing).
-7. Para verificar pagos, dales permiso en **Usuarios** al menos a dos personas y llena el directorio de teléfonos. Lee [cómo funciona](docs/como-funciona.md#la-verificación-de-pagos).
+7. Para verificar pagos, dales permiso en **Usuarios** al menos a dos personas, llena el directorio de teléfonos y conecta el servidor de correo del paso 6 para que les llegue el aviso. Lee [cómo funciona](docs/como-funciona.md#la-verificación-de-pagos).
 
 La protección de la clave empieza cuando la persona vuelve a iniciar sesión en su cuenta de la empresa: ahí la extensión aprende a reconocerla.
 
@@ -103,7 +104,7 @@ Reinicia el servidor después de cambiarlo.
 - El simulador envía por SMTP con usuario y clave, o por dirección IP. No usa OAuth, y Microsoft 365 empezará a apagar el usuario y clave por defecto a finales de enero de 2027.
 - La lección solo abre donde se pueda llegar al servidor. Desde un celular fuera de la red o VPN, el enlace no carga.
 - La verificación de pagos no mueve dinero ni bloquea el banco. Sirve si la empresa decide que nada se paga sin una aprobación aquí.
-- Todavía no avisa cuando hay algo por aprobar: hay que entrar a la página.
+- El aviso de pagos por aprobar sale una sola vez por pedido y solo por correo. Para aprobar un teléfono del directorio no sale ninguno.
 - Se entra con correo y clave, sin segundo factor. TI puede crear cuentas e invitaciones, y cada una queda en el historial que ven quienes usan los pagos.
 - Al reiniciar el servidor, todos tienen que entrar de nuevo.
 

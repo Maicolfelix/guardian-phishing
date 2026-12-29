@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Rechazo, abrirCorreo, armarMensaje, esLocal } from './correo.js';
+import { Rechazo, abrirCorreo, armarMensaje, cartaHtml, esLocal } from './correo.js';
 
 export const plantillas = JSON.parse(readFileSync(join(import.meta.dirname, 'plantillas.json'), 'utf8'));
 const MINIMO = 5; // con menos personas, el resultado de un equipo señalaría a alguien
@@ -70,20 +70,13 @@ export function validarCorreo(datos, anterior, dominio) {
   return { servidor, puerto, usuario, clave: String(datos.clave || (misma ? anterior.clave : '')), remitente, direccion: u.origin };
 }
 
-const html = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-
 function carta(plantilla, para, ficha, simulacro, correo) {
   const p = plantillas.find((x) => x.id === plantilla), enlace = `${correo.direccion}/s/${ficha}`;
   return armarMensaje({
     nombre: p.remitente, remitente: correo.remitente, para, asunto: p.asunto,
     cabeceras: { 'X-Guardian-Simulacro': simulacro }, // para que TI lo reconozca si alguien lo escala
     texto: `${p.cuerpo.join('\n\n')}\n\n${p.boton}: ${enlace}\n`,
-    html: `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#f3f4f6;font:16px/1.5 Arial,sans-serif;color:#1f2937">
-<table role="presentation" align="center" width="100%" style="max-width:560px;background:#fff;border-radius:8px"><tr><td style="padding:28px">
-<p style="margin:0 0 20px;font-size:18px;font-weight:bold">${html(p.remitente)}</p>
-${p.cuerpo.map((t) => `<p style="margin:0 0 16px">${html(t)}</p>`).join('\n')}
-<p style="margin:24px 0 0"><a href="${html(enlace)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">${html(p.boton)}</a></p>
-</td></tr></table></body></html>`,
+    html: cartaHtml(p.remitente, p.cuerpo, { texto: p.boton, enlace }),
   });
 }
 

@@ -55,6 +55,13 @@ const formAprobar = (clave, ruta, id, texto, exito) => unaVez(clave, () => {
 const verPasos = (p) => el('ol', { className: 'recorrido' }, ...p.pasos.map((h) => el('li', {}, el('strong', {}, h.quien), ` ${h.accion}`,
   el('small', {}, `${new Date(h.fecha).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}${h.detalle ? `. ${h.detalle}` : ''}`))));
 
+// Quien espera tiene que saber si el aviso salió: si no, le toca avisar en persona.
+function verEspera({ esperan, avisados }) {
+  if (!esperan.length) return 'Nadie más puede aprobarlo. Pide a TI que le dé permiso a otra persona.';
+  const y = new Intl.ListFormat('es').format(avisados);
+  return `Falta que lo apruebe ${lista(esperan)}. ${avisados.length ? `Ya ${avisados.length === 1 ? 'le' : 'les'} enviamos un correo a ${y}.` : datos.avisando ? 'El correo de aviso está saliendo.' : `El correo de aviso no ha salido: ${esperan.length === 1 ? 'avísale' : 'avísales'} tú.`}`;
+}
+
 const toca = (p) => (p.estado === 'llamar' ? 1 : p.puedo ? 2 : 0);
 
 function verPedido(p, principal = false) {
@@ -70,7 +77,7 @@ function verPedido(p, principal = false) {
     p.nota && el('p', { className: 'hechos' }, `Nota: ${p.nota}`),
     enLlamada ? formLlamada(p)
       : p.puedo ? formAprobar(`aprobar-${p.id}`, '/api/pagos/decision', p.id, 'Aprobar', 'Aprobado. Ya se puede hacer en el banco.')
-        : el('p', { className: 'alerta' }, p.esperan.length ? `Falta que lo apruebe ${lista(p.esperan)}.` : 'Nadie más puede aprobarlo. Pide a TI que le dé permiso a otra persona.'),
+        : el('p', { className: p.avisados.length ? 'espera' : 'alerta' }, verEspera(p)),
     el('details', { open: principal && !enLlamada }, el('summary', {}, 'Qué ha pasado'), verPasos(p)),
     (p.propio || yo.pagos === 2) && cerrar(p));
 }
@@ -80,7 +87,7 @@ const verPropuesta = (c) => el('li', { className: 'caso' },
   el('p', { className: 'direccion' }, c.telefono),
   c.antes && el('p', { className: 'alerta' }, `Reemplaza al ${c.antes}. Llama primero a ese número, o confirma el cambio en persona.`),
   el('p', { className: 'hechos' }, `Lo propuso ${c.propio ? 'tu cuenta' : c.propuso}. Salió de: ${c.origen}`),
-  c.puedo ? formAprobar(`telefono-${c.id}`, '/api/pagos/telefono/decision', c.id, 'Ya lo comprobé, aprobar', `${c.nombre} quedó en el directorio.`) : el('p', { className: 'hechos' }, 'Falta que lo apruebe otra persona.'),
+  c.puedo ? formAprobar(`telefono-${c.id}`, '/api/pagos/telefono/decision', c.id, 'Ya lo comprobé, aprobar', `${c.nombre} quedó en el directorio.`) : el('p', { className: 'hechos' }, 'Falta que lo apruebe otra persona. Avísale tú: para los teléfonos no sale un correo.'),
   (c.propio || c.puedo) && el('div', { className: 'acciones' }, boton('Descartar', 'discreto', () => hacer('/api/pagos/telefono/decision', { id: c.id, aprobar: false }, `Descartaste el teléfono de ${c.nombre}.`))));
 
 function crearRegistro() {

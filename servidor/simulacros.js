@@ -57,7 +57,7 @@ function crearAjustes() {
       if (await hacer('/api/simulacros/correo', valores, 'El servidor de correo respondió bien y quedó guardado.')) campos.clave.value = '';
     }),
   },
-  campo('Servidor de correo', campos.servidor), campo('Puerto', campos.puerto),
+  campo('Servidor de correo', campos.servidor, 'También envía el aviso a quien debe aprobar un pago.'), campo('Puerto', campos.puerto),
   campo('Usuario', campos.usuario, 'Vacío si el servidor te reconoce por la dirección IP.'),
   campo('Clave', campos.clave, c.usuario ? 'Vacía para conservar la que ya está guardada.' : 'Usa una cuenta creada solo para esto.'),
   campo('Remitente', campos.remitente, `Tiene que ser de ${datos.dominio}.`),
