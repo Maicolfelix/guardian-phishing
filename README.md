@@ -1,5 +1,7 @@
 # Guardián contra phishing
 
+[![Pruebas](https://github.com/Maicolfelix/guardian-phishing/actions/workflows/pruebas.yml/badge.svg?branch=main)](https://github.com/Maicolfelix/guardian-phishing/actions/workflows/pruebas.yml)
+
 Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa dependencias: solo necesita Node 22.13 o superior.
 
 ![Aviso que ve el empleado](docs/aviso.png)
@@ -111,6 +113,8 @@ Reinicia el servidor después de cambiarlo.
 ## Pruebas
 
 `npm test`
+
+GitHub también las corre en cada PR y en cada cambio a `main`, en Windows y Linux, con Node 22.13 y con la versión LTS más reciente. No cubren la demo ni las pantallas: esas se revisan a mano.
 
 ## Licencia
 

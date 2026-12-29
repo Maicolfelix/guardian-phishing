@@ -270,8 +270,9 @@ En Windows, apaga la tarea y enciéndelo a mano como en el paso 4 para leer el m
 | «La llave no es la de ese certificado» | Los archivos son de certificados distintos, o los intermedios van antes que el del servidor |
 | «No es una llave en formato PEM sin contraseña» | Conviértela con `openssl pkcs12 … -nodes`, como en el paso 3 |
 | «No se pudo leer el certificado» o «la llave» | Si termina en `ENOENT`, la ruta de `guardian.env` está mal. Si termina en `EACCES` o `EPERM`, a la cuenta del servidor le falta permiso: copia el archivo a `servidor/datos/`, sin moverlo |
+| «ExperimentalWarning: SQLite is an experimental feature» | No es un error. Es un aviso de Node 22 y el panel funciona igual |
 | La extensión dice «El panel no aceptó la clave» | Copia otra vez `claveExtension`, no `clavePanel` |
 
 ## Qué está probado
 
-El HTTPS, la sesión, las invitaciones, la extensión y el cambio de certificado se probaron con Edge en un equipo Windows, entrando por nombre y con un certificado de prueba. Todavía no se ha hecho esta instalación completa en un servidor de empresa, ni en Linux, ni con un certificado de Let's Encrypt. Si la haces y algo no coincide, [cuéntalo aquí](https://github.com/Maicolfelix/guardian-phishing/issues).
+El HTTPS, la sesión, las invitaciones, la extensión y el cambio de certificado se probaron con Edge en un equipo Windows, entrando por nombre y con un certificado de prueba. En Linux pasan las pruebas automáticas, pero la guía no se ha seguido completa ahí. Tampoco en un servidor de empresa ni con un certificado de Let's Encrypt. Si la haces y algo no coincide, [cuéntalo aquí](https://github.com/Maicolfelix/guardian-phishing/issues).

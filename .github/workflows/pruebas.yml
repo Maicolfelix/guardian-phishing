@@ -1,0 +1,30 @@
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Un PR puede traer código de cualquiera: solo lee, y no recibe claves.
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: ${{ matrix.equipo }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false # si falla uno, los demás dicen si el problema es de un solo sistema
+      matrix:
+        equipo: [windows-latest, ubuntu-latest]
+        node: ['22.13', 'lts/*'] # la mínima que pide package.json y la que se instalaría hoy
+    steps:
+      # Con el código exacto y no solo la versión, para que nadie pueda cambiarlos después.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
