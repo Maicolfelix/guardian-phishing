@@ -88,7 +88,7 @@ test('atiende con HTTPS y toma el certificado renovado sin sacar a nadie', async
 
 test('si algo falta, no arranca y dice qué es', async () => {
   const arrancar = async (env) => {
-    const p = spawn(process.execPath, [join(import.meta.dirname, '../servidor/servidor.js')], { env: { ...process.env, DATOS: mkdtempSync(join(datos, 'x-')), SIN_CONSULTAS: '1', PUERTO: '0', ...env } });
+    const p = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, '../servidor/servidor.js')], { env: { ...process.env, DATOS: mkdtempSync(join(datos, 'x-')), SIN_CONSULTAS: '1', PUERTO: '0', ...env } });
     let texto = '';
     p.stderr.on('data', (d) => { texto += d; });
     const [codigo] = await once(p, 'close');
