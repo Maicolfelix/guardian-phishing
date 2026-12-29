@@ -2,6 +2,7 @@
 // No mueve dinero ni se conecta al banco, y de cada cuenta guarda solo los últimos 4 dígitos.
 import { analizar } from '../extension/detector.js';
 import { ErrorHttp, anotar, cambios, junto, limpio } from './acceso.js';
+import { Rechazo, abrirCorreo, armarMensaje, cartaHtml } from './correo.js';
 
 export const MONEDAS = ['COP', 'USD', 'EUR'];
 const DIA = 86_400_000;
@@ -24,6 +25,7 @@ export const crearTablas = (db) => db.exec(`
     CHECK (estado <> 'aprobado' OR (llamo IS NOT NULL AND aprobo IS NOT NULL AND aprobo <> registro AND aprobo <> llamo)),
     CHECK (tipo = 'cuenta' OR (monto > 0 AND moneda IS NOT NULL))
   );
+  CREATE TABLE IF NOT EXISTS avisos_pago (pedido INTEGER NOT NULL REFERENCES pedidos (id), correo TEXT NOT NULL, enviado INTEGER NOT NULL, PRIMARY KEY (pedido, correo));
 `);
 
 const mal = (mensaje, estado = 400) => { throw new ErrorHttp(estado, mensaje); };
@@ -139,6 +141,50 @@ export function decidir(db, quien, { id, aprobar, motivo }) {
   });
 }
 
+// ---------- Aviso por correo a quien puede aprobar ----------
+
+// Quien todavía no eligió su clave no puede entrar: se le avisa cuando la elija.
+export function avisos(db) {
+  const personas = db.prepare('SELECT correo, pagos FROM usuarios WHERE activo AND clave IS NOT NULL').all();
+  const hecho = db.prepare('SELECT enviado FROM avisos_pago WHERE pedido = ? AND correo = ?');
+  const todos = db.prepare("SELECT * FROM pedidos WHERE estado = 'aprobar' ORDER BY id").all()
+    .flatMap((p) => personas.filter((u) => puedeAprobar(p, u)).map((u) => ({ pedido: p.id, correo: u.correo, enviado: hecho.get(p.id, u.correo)?.enviado })));
+  return { faltan: todos.filter((a) => a.enviado === undefined), rechazados: [...new Set(todos.filter((a) => a.enviado === 0).map((a) => a.correo))] };
+}
+
+// Sin enlaces, para que nadie aprenda a aprobar pagos desde un correo. Sin montos ni nombres, por si alguien más lee ese buzón.
+function cartaAviso(cuantos, para, correo, empresa) {
+  const nombre = `Guardián de ${empresa}`, parrafos = [
+    cuantos === 1 ? 'Un pedido de pago ya se confirmó por teléfono y espera tu aprobación.' : `${cuantos} pedidos de pago ya se confirmaron por teléfono y esperan tu aprobación.`,
+    'Entra a Guardián como lo haces siempre: desde tus favoritos o escribiendo la dirección.',
+    'Este correo no trae enlaces ni pide tu clave. Si te llega uno parecido que sí lo haga, es falso: repórtalo a TI.',
+  ];
+  return armarMensaje({
+    nombre, remitente: correo.remitente, para, asunto: 'Tienes algo por aprobar en Guardián',
+    cabeceras: { 'Auto-Submitted': 'auto-generated' }, // para que no lo contesten las respuestas de vacaciones
+    texto: `${parrafos.join('\n\n')}\n`, html: cartaHtml(nombre, parrafos),
+  });
+}
+
+// Un solo correo por persona, aunque la esperen varios pedidos. Si el envío falla no se marca, y sale en el siguiente intento.
+export async function avisar(db, correo, empresa) {
+  const marcar = db.prepare('INSERT INTO avisos_pago (pedido, correo, enviado) VALUES (?, ?, ?)');
+  let conexion;
+  try {
+    // Se consulta otra vez antes de cada correo: mientras sale uno, un pedido puede aprobarse y otro llegar.
+    for (let faltan; (faltan = avisos(db).faltan).length;) {
+      if (!conexion) { conexion = await abrirCorreo(correo); continue; }
+      const para = faltan[0].correo, suyos = faltan.filter((a) => a.correo === para);
+      let enviado = 1;
+      try { await conexion.enviar(para, cartaAviso(suyos.length, para, correo, empresa)); } catch (e) {
+        if (!(e instanceof Rechazo)) throw e;
+        enviado = 0;
+      }
+      for (const a of suyos) marcar.run(a.pedido, para, enviado);
+    }
+  } finally { conexion?.cerrar(); }
+}
+
 // ---------- Lo que ve cada persona ----------
 
 export function ver(db, quien, empresa) {
@@ -151,6 +197,7 @@ export function ver(db, quien, empresa) {
     const cambio = anteriores.includes(mismo(nombre));
     return { cambio, reciente: Date.now() - Date.parse(decidido) < (cambio ? 30 : 7) * DIA };
   };
+  const avisado = db.prepare('SELECT 1 FROM avisos_pago WHERE pedido = ? AND correo = ? AND enviado');
   const pasos = db.prepare('SELECT fecha, quien, accion, detalle FROM historial WHERE pedido = ? ORDER BY id');
   const contactos = vigentes(db);
   // ponytail: muestra los 100 cerrados más nuevos. Los demás siguen en la base de datos.
@@ -164,13 +211,14 @@ export function ver(db, quien, empresa) {
       antes: contactos.find((v) => mismo(v.nombre) === mismo(c.nombre))?.telefono, puedo: quien.pagos === 2 && c.propuso !== quien.correo,
     })),
     pedidos: pedidos.map((p) => {
+      const esperan = usuarios.filter((u) => puedeAprobar(p, u));
       const enLlamada = p.estado === 'llamar', analisis = p.remitente && analizar(`https://${p.remitente.split('@')[1]}/`, empresa);
       return {
         id: p.id, tipo: p.tipo, estado: p.estado, contacto: p.contacto, telefono: p.telefono, desde: p.decidido, ...antiguedad(p.contacto, p.decidido),
         beneficiario: p.beneficiario, moneda: p.moneda, nota: p.nota, remitente: p.remitente, sospecha: analisis?.razon ? analisis : undefined,
         ultimos: enLlamada && p.tipo === 'cuenta' ? undefined : p.ultimos, monto: enLlamada ? undefined : p.monto,
         fecha: p.fecha, registro: como(p.registro), propio: p.registro === quien.correo, puedo: puedeAprobar(p, quien),
-        esperan: usuarios.filter((u) => puedeAprobar(p, u)).map((u) => u.nombre),
+        esperan: esperan.map((u) => u.nombre), avisados: esperan.filter((u) => avisado.get(p.id, u.correo)).map((u) => u.nombre),
         pasos: pasos.all(p.id).map((h) => ({ ...h, quien: como(h.quien) })),
       };
     }),

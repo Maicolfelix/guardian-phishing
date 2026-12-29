@@ -99,6 +99,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--azul); outline: 
 .hechos { color: var(--suave); }
 .intenso .hechos { color: #e3e8ff; }
 .alerta { color: var(--carmesi); font-weight: 600; }
+.espera { font-weight: 600; }
+.caso p + .alerta, .caso p + .espera { margin-top: 10px; }
 .caso .acciones { margin-top: 16px; }
 .acciones small { font-size: 14px; color: var(--suave); }
 .intenso small { color: #e3e8ff; }

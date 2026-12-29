@@ -115,6 +115,10 @@ const verCertificado = ({ vence, porVencer, error }) => (porVencer || error) && 
   el('p', { className: 'alerta' }, `Vence el ${new Date(vence).toLocaleDateString('es', { dateStyle: 'long' })}. Si no se renueva, nadie podrá entrar aquí y la extensión dejará de recibir bloqueos y de enviar alertas.`),
   error && el('p', { className: 'hechos' }, `El archivo nuevo no sirve, y se sigue usando el anterior. ${error}`));
 
+const verAvisosPago = (problema) => el('section', {},
+  el('h2', {}, 'Pagos por aprobar'),
+  el('p', { className: 'alerta' }, `Hay un pago por aprobar y el correo que lo avisa no salió. ${problema}`));
+
 const verDecision = (d) => el('li', { className: 'decidido' },
   direccion(d.dominio),
   el('p', {}, el('strong', { className: d.lista }, d.lista === 'bloqueado' ? 'Bloqueado' : 'Seguro'),
@@ -171,6 +175,7 @@ async function actualizar() {
         resto.length ? el('ul', {}, ...resto.map((c) => verCaso(c))) : el('p', { className: 'vacio' }, 'Nada más por ahora.')),
       el('div', {},
         datos.certificado && verCertificado(datos.certificado),
+        datos.avisosPago && verAvisosPago(datos.avisosPago),
         verActividad(datos.actividad),
         verVigilante(datos.vigilante),
         verChat(datos.chat),

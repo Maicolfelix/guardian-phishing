@@ -234,7 +234,7 @@ test('usuarios: cada quien elige su clave, y los permisos y bloqueos valen de in
   assert.equal((await pedir('/api/pagos', laura)).estado, 401, 'desactivar saca a la persona de inmediato');
 });
 
-test('pagos: aprobar exige otra persona y su clave', async () => {
+test('pagos: aprobar exige otra persona y su clave, y le llega un aviso', async (t) => {
   const alta = async (correo, nombre, pagos) => {
     await pedir('/api/usuarios', panel, { nuevo: true, correo, nombre, pagos });
     return entrar('/api/ingreso/invitacion', { codigo: (await pedir('/api/usuarios/invitacion', panel, { correo })).datos.codigo, clave: CLAVE });
@@ -246,6 +246,18 @@ test('pagos: aprobar exige otra persona y su clave', async () => {
   assert.equal((await pedir('/api/pagos', elena, { tipo: 'cuenta', contacto: 1, ultimos: '4821' })).estado, 200);
   assert.ok(!JSON.stringify((await pedir('/api/pagos', jorge)).datos).includes('4821'), 'antes de la llamada no se muestran los dígitos');
   assert.equal((await pedir('/api/pagos/llamada', elena, { id: 1, resultado: 'confirma', hablo: 'Marta Díaz', dato: '4821' })).estado, 200);
+  // El correo que dejó conectado la prueba del simulador ya está apagado: TI lo ve, y al conectarlo de nuevo el aviso sale.
+  const hasta = async (condicion) => { for (let i = 0; i < 80; i++) { if (await condicion()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail('no llegó a tiempo'); };
+  const problema = async () => (await pedir('/api/resumen', panel)).datos.avisosPago;
+  await hasta(async () => /no responde/.test(await problema()));
+  assert.deepEqual((await pedir('/api/pagos', elena)).datos.pedidos[0].avisados, []);
+  const { servidor: smtp, mensajes } = crearBuzon();
+  t.after(() => smtp.close());
+  await once(smtp.listen(0, '127.0.0.1'), 'listening');
+  assert.equal((await pedir('/api/simulacros/correo', panel, { servidor: '127.0.0.1', puerto: smtp.address().port, remitente: 'avisos@miempresa.com', direccion: base })).estado, 200);
+  await hasta(async () => (await pedir('/api/pagos', elena)).datos.pedidos[0].avisados[0] === 'Jorge Paz');
+  assert.deepEqual(mensajes.map((m) => m.para), ['jorge@miempresa.com']);
+  assert.equal(await problema(), '');
   assert.equal((await pedir('/api/pagos/decision', elena, { id: 1, aprobar: true, clave: CLAVE })).estado, 403);
   assert.equal((await pedir('/api/pagos/decision', jorge, { id: 1, aprobar: true, clave: 'no es esta clave' })).estado, 403);
   assert.equal((await pedir('/api/pagos/decision', jorge, { id: 1, aprobar: true })).estado, 403);

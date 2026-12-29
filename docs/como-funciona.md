@@ -214,6 +214,26 @@ flowchart LR
 - **Un pedido no se edita.** Si hay un error, se anula con un motivo y se registra otro. El programa no tiene forma de cambiar ni borrar el historial.
 - **El remitente se compara con las marcas conocidas**, con el mismo detector de la extensión. Agrega a tus proveedores en `marcas` para que también los reconozca.
 
+### El aviso a quien aprueba
+
+Apenas alguien confirma la llamada, sale un correo para cada persona que puede aprobar ese pedido. No le llega a quien lo registró ni a quien llamó.
+
+> **Tienes algo por aprobar en Guardián**
+>
+> Un pedido de pago ya se confirmó por teléfono y espera tu aprobación.
+>
+> Entra a Guardián como lo haces siempre: desde tus favoritos o escribiendo la dirección.
+>
+> Este correo no trae enlaces ni pide tu clave. Si te llega uno parecido que sí lo haga, es falso: repórtalo a TI.
+
+- **No trae enlaces.** Un botón de «aprueba aquí» acostumbraría a la gente a aprobar pagos desde un correo, y es justo lo que un estafador copiaría.
+- **No dice de quién es ni cuánto vale.** Esos datos en un buzón ajeno servirían para preparar un engaño más creíble.
+- **Uno por persona.** Si la esperan varios pedidos a la vez, llega un solo correo con la cantidad.
+- **Se nota si falla.** Quien registró el pedido ve si el aviso salió o si le toca avisar en persona. TI ve la causa en su panel, sin detalles del pago.
+- **Los reintentos se espacian**, hasta uno por hora. Insistir cada minuto con una clave equivocada podría bloquear la cuenta de correo de la empresa.
+
+Usa el servidor de correo y el remitente que TI conecta en **Simulacros**. Si alguien cree que el aviso es un simulacro no pasa nada, porque no hay nada que abrir: basta entrar al panel.
+
 ### Usuarios y permisos
 
 | Permiso | Puede |
@@ -246,6 +266,7 @@ Si TI pierde el acceso, puede recuperarlo con `clavePanel`, en «No puedo entrar
 | Nombre del empleado y sitio donde expuso su clave | Solo si conectas un chat, a ese servicio |
 | Quién hizo clic en un simulacro | Nunca: no se guarda, solo su equipo |
 | Pedidos de pago, teléfonos y últimos 4 dígitos | No, se quedan en el servidor de la empresa |
+| Que alguien tiene un pago por aprobar | Sí, por correo a esa persona, sin montos, cuentas ni nombres |
 
 ## Úsalo en tu proyecto
 

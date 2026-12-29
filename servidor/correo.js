@@ -95,6 +95,16 @@ function titulo(t) {
 // En base64 ninguna línea empieza por punto, que en SMTP significa «fin del mensaje».
 const parte = (tipo, t) => `Content-Type: ${tipo}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(t).toString('base64').match(/.{1,76}/g).join('\r\n')}`;
 
+const escapar = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// El diseño de todos los correos que salen del panel. Solo los de práctica llevan botón.
+export const cartaHtml = (titulo, parrafos, boton) => `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#f3f4f6;font:16px/1.5 Arial,sans-serif;color:#1f2937">
+<table role="presentation" align="center" width="100%" style="max-width:560px;background:#fff;border-radius:8px"><tr><td style="padding:28px">
+<p style="margin:0 0 20px;font-size:18px;font-weight:bold">${escapar(titulo)}</p>
+${parrafos.map((t) => `<p style="margin:0 0 16px">${escapar(t)}</p>`).join('\n')}
+${boton ? `<p style="margin:24px 0 0"><a href="${escapar(boton.enlace)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">${escapar(boton.texto)}</a></p>` : ''}
+</td></tr></table></body></html>`;
+
 export function armarMensaje({ nombre, remitente, para, asunto, texto, html, cabeceras = {} }) {
   const corte = `=_${crypto.randomUUID()}`;
   return [

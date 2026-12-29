@@ -172,6 +172,7 @@ async function configurarCorreo(datos) {
   try { (await abrirCorreo(correo)).cerrar(); } catch (e) { throw new ErrorHttp(502, e.message); }
   secretos.correo = correo;
   guardarSecretos(secretos);
+  avisarPagos(true);
 }
 
 const exigirCorreo = () => { if (!secretos.correo) throw new ErrorHttp(409, 'Primero conecta el servidor de correo.'); return secretos.correo; };
@@ -185,6 +186,33 @@ function verLeccion(ficha) {
   const plantilla = simulador.leccion(db, ficha);
   if (!plantilla) throw new ErrorHttp(404, 'Este enlace ya no funciona');
   return { empresa: empresa.empresa, remitente: secretos.correo?.remitente ?? '', plantilla };
+}
+
+// ---------- Aviso de pagos por aprobar ----------
+
+const avisosPago = { enviando: false, error: '', fallos: 0, hasta: 0 };
+
+async function avisarPagos(yaMismo = false) {
+  if (!secretos.correo || avisosPago.enviando || (!yaMismo && Date.now() < avisosPago.hasta)) return;
+  avisosPago.enviando = true;
+  try {
+    await verificacion.avisar(db, secretos.correo, empresa.empresa);
+    Object.assign(avisosPago, { error: '', fallos: 0, hasta: 0 });
+  } catch (e) {
+    if (avisosPago.error !== e.message) console.error('Aviso de pagos:', e.message);
+    // Espera 1, 2, 4... hasta 60 minutos: insistir cada minuto con una clave equivocada puede bloquear la cuenta de correo.
+    Object.assign(avisosPago, { error: e.message, hasta: Date.now() + Math.min(60, 2 ** avisosPago.fallos) * 60_000, fallos: avisosPago.fallos + 1 });
+  } finally {
+    avisosPago.enviando = false;
+  }
+}
+
+// Para TI: por qué no está saliendo un aviso, sin decir de qué pago se trata.
+function problemaAvisos() {
+  const { faltan, rechazados } = verificacion.avisos(db);
+  if (rechazados.length) return `El servidor de correo no recibe mensajes para ${rechazados.join(', ')}. Revisa que esa dirección exista.`;
+  if (!faltan.length || avisosPago.enviando) return '';
+  return secretos.correo ? avisosPago.error : 'Conecta el servidor de correo en Simulacros.';
 }
 
 // ---------- Vigilante de dominios parecidos ----------
@@ -283,6 +311,7 @@ function resumen() {
   }));
   return {
     certificado: certificado && { vence: certificado.vence, porVencer: certificado.porVencer(), error: errorCertificado },
+    avisosPago: problemaAvisos(),
     vigilante: {
       ...vigilancia,
       revisiones: (empresa.vigilar ?? []).map((original) => ({ original, ...db.prepare('SELECT fecha, probados FROM revisiones WHERE original = ?').get(original) })),
@@ -388,9 +417,9 @@ const rutas = {
   'GET /api/usuarios': [exigirPanel, () => acceso.verUsuarios(db)],
   'POST /api/usuarios': [exigirPanel, async (req, _url, quien) => acceso.guardarUsuario(db, quien, await leerJson(req), empresa.correo)],
   'POST /api/usuarios/invitacion': [exigirPanel, async (req, _url, quien) => acceso.invitar(db, quien, (await leerJson(req)).correo)],
-  'GET /api/pagos': [exigirPagos, (_req, _url, quien) => verificacion.ver(db, quien, empresa)],
+  'GET /api/pagos': [exigirPagos, (_req, _url, quien) => ({ ...verificacion.ver(db, quien, empresa), avisando: avisosPago.enviando })],
   'POST /api/pagos': [exigirPagos, async (req, _url, quien) => verificacion.registrar(db, quien, await leerJson(req))],
-  'POST /api/pagos/llamada': [exigirPagos, async (req, _url, quien) => verificacion.llamar(db, quien, await leerJson(req))],
+  'POST /api/pagos/llamada': [exigirPagos, async (req, _url, quien) => { verificacion.llamar(db, quien, await leerJson(req)); avisarPagos(true); }],
   'POST /api/pagos/decision': [exigirPagos, async (req, _url, quien) => decidirCon(verificacion.decidir, quien, await leerJson(req))],
   'POST /api/pagos/telefono': [exigirPagos, async (req, _url, quien) => verificacion.proponerContacto(db, quien, await leerJson(req))],
   'POST /api/pagos/telefono/decision': [exigirPagos, async (req, _url, quien) => decidirCon(verificacion.decidirContacto, quien, await leerJson(req))],
@@ -459,6 +488,8 @@ servidor.listen(PUERTO, HOST, () => {
   console.log(`${acceso.hayUsuarios(db) ? 'La clave de la extensión está' : 'Para crear la primera cuenta usa clavePanel. Está'} en ${rutaSecretos}`);
   avisarChat();
   setInterval(avisarChat, 60_000); // reintenta lo que no salió
+  avisarPagos();
+  setInterval(() => avisarPagos(), 60_000);
   vigilarTodo();
   setInterval(() => vigilarTodo(), 3_600_000); // cada hora mira si ya pasó un día desde la última revisión
 });
