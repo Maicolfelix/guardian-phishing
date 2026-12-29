@@ -103,6 +103,11 @@ th, td { padding: 8px 18px 8px 0; border-bottom: 1px solid color-mix(in srgb, cu
 
 .columnas section > .acciones { margin-top: 14px; }
 .columnas details > .hechos { margin-top: 10px; font-size: 15px; }
+.columnas form { display: grid; gap: 12px; justify-items: start; }
+.columnas label { width: 100%; }
+.columnas label input { margin-top: 6px; }
+.columnas form details { margin-top: 2px; }
+.pasos { display: grid; gap: 10px; margin-top: 10px; font-size: 15px; }
 .decidido { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--linea); }
 .decidido strong { color: var(--verde); }
 .decidido strong.bloqueado { color: var(--carmesi); }
