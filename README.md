@@ -13,6 +13,7 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 - Le muestra qué claves hay que cambiar y qué sitios falta revisar. Un clic bloquea un sitio en todos los equipos en cerca de un minuto.
 - Le avisa cuando alguien registra un dominio parecido al de la empresa, como `miempresa-pagos.com`, para bloquearlo antes de que alguien haga clic.
 - Le escribe a un canal de Teams, Slack o Google Chat en cualquiera de esos dos casos urgentes: una clave expuesta o un dominio parecido nuevo.
+- Le permite enviar correos de práctica. Quien hace clic ve una lección de un minuto, y el resultado se cuenta por equipo, nunca por persona.
 
 ![Panel de TI](docs/panel.png)
 
@@ -24,7 +25,7 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 npm run demo
 ```
 
-Abre http://localhost:9990 y sigue la guía: cinco pasos para ver el aviso, el reporte, la alerta de clave y el bloqueo.
+Abre http://localhost:9990 y sigue la guía: seis pasos para ver el aviso, el reporte, la alerta de clave, el bloqueo y un simulacro. Los correos de práctica llegan a un buzón de mentira en tu equipo.
 
 **Solo el detector**, desde la consola y sin instalar nada:
 
@@ -50,6 +51,7 @@ node ejemplos/vigilar.js tudominio.com
 4. En la página que se abre, escribe `http://127.0.0.1:8787`, la `claveExtension` del mismo archivo y tu correo.
 
 5. En el panel, busca **Alertas por chat** y pega el enlace del webhook de un canal privado de TI. Ahí mismo dice cómo obtenerlo. Es opcional.
+6. Para hacer simulacros, abre **Simulacros** y conecta tu servidor de correo. Antes lee [cómo hacerlos bien](docs/como-funciona.md#el-simulador-de-phishing).
 
 La protección de la clave empieza cuando la persona vuelve a iniciar sesión en su cuenta de la empresa: ahí la extensión aprende a reconocerla.
 
@@ -79,6 +81,7 @@ Reinicia el servidor después de cambiarlo.
 - La clave nunca sale del equipo ni se guarda. Queda una huella PBKDF2 que solo sirve para compararla.
 - El servidor pregunta al DNS qué dominios parecidos existen y consulta su antigüedad, y la de los reportados, en los registros públicos (RDAP). Envía solo el dominio. Se apaga con `SIN_CONSULTAS=1`.
 - Solo si conectas un chat, ese servicio recibe el nombre del empleado y el sitio donde escribió su clave. Nunca recibe la clave ni la dirección completa.
+- El simulador borra el correo de cada persona apenas le envía la práctica. Solo guarda el equipo, y junta los de menos de 5 personas para que nadie quede señalado.
 
 ## Límites conocidos
 
@@ -88,6 +91,8 @@ Reinicia el servidor después de cambiarlo.
 - Las terminaciones `.co`, `.mx` y `.es` no publican la fecha de registro.
 - El vigilante prueba cerca de 1.000 variantes por dominio. No encuentra nombres que no estén entre ellas.
 - Las alertas por chat van a un solo canal. Teams confirma que recibió el mensaje, no que lo publicó: revisa que la prueba llegue.
+- El simulador envía por SMTP con usuario y clave, o por dirección IP. No usa OAuth, y Microsoft 365 empezará a apagar el usuario y clave por defecto a finales de enero de 2027.
+- La lección solo abre donde se pueda llegar al servidor. Desde un celular fuera de la red o VPN, el enlace no carga.
 - El panel tiene una sola clave compartida, sin usuarios separados.
 
 ## Pruebas

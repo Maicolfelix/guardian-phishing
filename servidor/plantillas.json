@@ -1,0 +1,70 @@
+[
+  {
+    "id": "paquete",
+    "nombre": "Paquete retenido",
+    "remitente": "Mensajería Exprés",
+    "asunto": "Tu paquete no se pudo entregar",
+    "cuerpo": [
+      "Hola:",
+      "Hoy intentamos entregar tu paquete y no encontramos a nadie en la dirección.",
+      "Confirma tus datos antes de las 6:00 p. m. o lo devolveremos al remitente."
+    ],
+    "boton": "Confirmar la entrega",
+    "pistas": [
+      { "en": "remitente", "texto": "El nombre dice «Mensajería Exprés», pero la dirección no es de una mensajería. El nombre lo escribe quien envía: mira siempre la dirección." },
+      { "en": 2, "texto": "Te apura con una hora límite. La prisa busca que no te detengas a pensar." },
+      { "en": "boton", "texto": "El botón no lleva a la página de la mensajería. Deja el mouse encima, sin hacer clic, y mira la dirección que aparece." }
+    ]
+  },
+  {
+    "id": "buzon",
+    "nombre": "Buzón lleno",
+    "remitente": "Soporte técnico",
+    "asunto": "Tu buzón está lleno: hoy dejarás de recibir correos",
+    "cuerpo": [
+      "Hola:",
+      "Tu buzón llegó al 98 % de su capacidad.",
+      "Si no amplías el espacio hoy, rechazaremos los correos nuevos."
+    ],
+    "boton": "Ampliar mi buzón",
+    "pistas": [
+      { "en": "remitente", "texto": "Dice ser soporte, pero no trae el nombre de nadie de TI. Si dudas, pregúntales por teléfono o en persona." },
+      { "en": 2, "texto": "Amenaza con dejarte sin correo hoy mismo. Un aviso real da tiempo y no castiga." },
+      { "en": "boton", "texto": "El espacio del buzón se revisa en la configuración de tu correo, entrando tú, nunca desde un enlace." }
+    ]
+  },
+  {
+    "id": "documento",
+    "nombre": "Documento compartido",
+    "remitente": "Documentos compartidos",
+    "asunto": "Compartieron contigo «Acta de la reunión»",
+    "cuerpo": [
+      "Hola:",
+      "Un compañero compartió contigo el archivo «Acta de la reunión».",
+      "El acceso vence en 24 horas."
+    ],
+    "boton": "Abrir el documento",
+    "pistas": [
+      { "en": 1, "texto": "No dice qué compañero lo compartió. Un aviso real trae el nombre y el correo de esa persona." },
+      { "en": 2, "texto": "Pone un plazo corto para que lo abras ya, sin preguntar." },
+      { "en": "boton", "texto": "El botón no lleva al sitio donde tu empresa guarda los documentos. Mira la dirección antes de hacer clic." }
+    ]
+  },
+  {
+    "id": "factura",
+    "nombre": "Factura vencida",
+    "remitente": "Departamento de cobranza",
+    "asunto": "Factura vencida: último aviso antes de la suspensión",
+    "cuerpo": [
+      "Buenas tardes:",
+      "La factura 4471 está vencida y no hemos recibido el pago.",
+      "Regularízala hoy para evitar la suspensión del servicio."
+    ],
+    "boton": "Ver la factura",
+    "pistas": [
+      { "en": "remitente", "texto": "«Departamento de cobranza» no dice de qué empresa es. Un proveedor real se identifica." },
+      { "en": 1, "texto": "No menciona qué servicio se cobra ni a nombre de quién. Es tan general que podría llegarle a cualquiera." },
+      { "en": "boton", "texto": "Para revisar una factura, entra tú al sitio del proveedor o llama al número que ya conoces." }
+    ]
+  }
+]

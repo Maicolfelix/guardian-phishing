@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { analizar, dominioBase, esDe, limpiarUrl } from '../extension/detector.js';
 import { crearTablas, vigilar } from './vigilante.js';
+import { abrirCorreo } from './correo.js';
+import * as simulador from './simulador.js';
 import { PRUEBA, crearTablas as crearTablasChat, despachar, enviar, servicioDe } from './chat.js';
 
 const AQUI = import.meta.dirname;
@@ -50,6 +52,7 @@ db.exec(`
 
 crearTablas(db);
 crearTablasChat(db);
+simulador.crearTablas(db);
 
 class ErrorHttp extends Error {
   constructor(estado, mensaje) { super(mensaje); this.estado = estado; }
@@ -122,6 +125,51 @@ async function conectarChat({ enlace = secretos.chat?.enlace }) {
   avisarChat();
 }
 
+// ---------- Simulacros ----------
+
+const envio = { enviando: false, detener: false, error: '' };
+
+const validar = (tarea) => { try { return tarea(); } catch (e) { throw new ErrorHttp(400, e.message); } };
+
+async function enviarSimulacro() {
+  if (!secretos.correo || envio.enviando) return;
+  Object.assign(envio, { enviando: true, detener: false, error: '' });
+  try {
+    await simulador.enviarPendientes(db, secretos.correo, () => !envio.detener);
+  } catch (e) {
+    envio.error = e.message;
+    console.error('Simulacro:', e.message);
+  } finally {
+    envio.enviando = false;
+    if (envio.detener) detenerSimulacro();
+  }
+}
+
+function detenerSimulacro() {
+  if (envio.enviando) envio.detener = true; // termina el correo que va en camino y descarta los demás
+  else { simulador.descartarPendientes(db); envio.error = ''; }
+}
+
+async function configurarCorreo(datos) {
+  const correo = validar(() => simulador.validarCorreo(datos, secretos.correo, empresa.correo));
+  try { (await abrirCorreo(correo)).cerrar(); } catch (e) { throw new ErrorHttp(502, e.message); }
+  secretos.correo = correo;
+  guardarSecretos(secretos);
+}
+
+const exigirCorreo = () => { if (!secretos.correo) throw new ErrorHttp(409, 'Primero conecta el servidor de correo.'); return secretos.correo; };
+
+function verSimulacros() {
+  const { clave, ...correo } = secretos.correo ?? {};
+  return { empresa: empresa.empresa, dominio: empresa.correo, correo: secretos.correo && correo, enviando: envio.enviando, error: envio.error, plantillas: simulador.plantillas, simulacros: simulador.resultados(db) };
+}
+
+function verLeccion(ficha) {
+  const plantilla = simulador.leccion(db, ficha);
+  if (!plantilla) throw new ErrorHttp(404, 'Este enlace ya no funciona');
+  return { empresa: empresa.empresa, remitente: secretos.correo?.remitente ?? '', plantilla };
+}
+
 // ---------- Vigilante de dominios parecidos ----------
 
 const vigilancia = { revisando: false, error: '' };
@@ -153,6 +201,8 @@ function guardarEvento({ id, tipo, url, usuario }) {
   if (!['reporte', 'aviso', 'ignoro', 'bloqueo', 'clave'].includes(tipo)) throw new ErrorHttp(400, 'Tipo de evento desconocido');
   let limpia;
   try { limpia = limpiarUrl(url); } catch { throw new ErrorHttp(400, 'La dirección no es válida'); }
+  // Un correo de práctica reportado suma en su equipo. No crea un caso ni guarda quién lo reportó.
+  if (secretos.correo && limpia.startsWith(`${secretos.correo.direccion}/s/`)) return void (tipo === 'reporte' && simulador.anotar(db, limpia.split('/').pop(), 'reporto'));
   const host = new URL(limpia).hostname.replace(/\.$/, '');
   const dominio = dominioBase(host);
   const quien = String(usuario ?? '').trim().slice(0, 120) || 'Sin identificar';
@@ -232,17 +282,19 @@ function exigirPanel(req) {
   if (!coincide(clave, secretos.clavePanel)) throw new ErrorHttp(401, 'Clave del panel incorrecta');
 }
 
-async function leerJson(req) {
+async function leerJson(req, maximo = 10_000) {
   // Exigir JSON también frena el CSRF: otro sitio no puede enviarlo sin permiso previo del navegador.
   if (!req.headers['content-type']?.startsWith('application/json')) throw new ErrorHttp(415, 'Se esperaba JSON');
   let texto = '';
   for await (const parte of req) {
     texto += parte;
-    if (texto.length > 10_000) throw new ErrorHttp(413, 'Mensaje demasiado grande');
+    if (texto.length > maximo) throw new ErrorHttp(413, 'Mensaje demasiado grande');
   }
   try { return Object(JSON.parse(texto)); } catch { throw new ErrorHttp(400, 'JSON inválido'); }
 }
 
+// La lección la abre cualquier empleado desde su correo: no lleva datos de la empresa ni pide nada.
+const publico = () => {};
 const archivo = (ruta, tipo) => () => ({ tipo, cuerpo: readFileSync(join(AQUI, ruta)) });
 
 // ponytail: sin límite de peticiones. Agregarlo si el servidor se expone fuera de la red o VPN de la empresa.
@@ -251,15 +303,37 @@ const rutas = {
   'POST /api/eventos': [exigirExtension, async (req) => guardarEvento(await leerJson(req))],
   'GET /': [exigirPanel, archivo('panel.html', 'text/html')],
   'GET /panel.js': [exigirPanel, archivo('panel.js', 'text/javascript')],
-  'GET /detector.js': [exigirPanel, archivo('../extension/detector.js', 'text/javascript')],
-  'GET /icono.png': [exigirPanel, archivo('../extension/icono.png', 'image/png')],
-  'GET /dom.js': [exigirPanel, archivo('../extension/dom.js', 'text/javascript')],
-  'GET /estilo.css': [exigirPanel, archivo('../extension/estilo.css', 'text/css')],
+  'GET /comun.js': [exigirPanel, archivo('comun.js', 'text/javascript')],
+  'GET /simulacros': [exigirPanel, archivo('simulacros.html', 'text/html')],
+  'GET /simulacros.js': [exigirPanel, archivo('simulacros.js', 'text/javascript')],
+  'GET /s/': [publico, archivo('leccion.html', 'text/html')],
+  'GET /leccion.js': [publico, archivo('leccion.js', 'text/javascript')],
+  'GET /carta.js': [publico, archivo('carta.js', 'text/javascript')],
+  'GET /detector.js': [publico, archivo('../extension/detector.js', 'text/javascript')],
+  'GET /icono.png': [publico, archivo('../extension/icono.png', 'image/png')],
+  'GET /dom.js': [publico, archivo('../extension/dom.js', 'text/javascript')],
+  'GET /estilo.css': [publico, archivo('../extension/estilo.css', 'text/css')],
   'GET /api/resumen': [exigirPanel, resumen],
   'GET /api/caso': [exigirPanel, (_, url) => db.prepare('SELECT tipo, url, usuario, fecha FROM eventos WHERE dominio = ? ORDER BY fecha DESC LIMIT 50').all(url.searchParams.get('dominio') ?? '')],
   'POST /api/decisiones': [exigirPanel, async (req) => { decidir(await leerJson(req)); }],
   'POST /api/vigilar': [exigirPanel, async (req) => { await leerJson(req); vigilarTodo(true); }],
   'POST /api/chat': [exigirPanel, async (req) => conectarChat(await leerJson(req))],
+  'GET /api/leccion': [publico, (_, url) => verLeccion(url.searchParams.get('ficha') ?? '')],
+  'POST /api/leccion': [publico, async (req) => { const { ficha, paso } = await leerJson(req); if (paso !== 'reporto') simulador.anotar(db, ficha, paso); }],
+  'GET /api/simulacros': [exigirPanel, verSimulacros],
+  'POST /api/simulacros': [exigirPanel, async (req) => {
+    const datos = await leerJson(req, 500_000);
+    exigirCorreo();
+    validar(() => simulador.crearSimulacro(db, datos, empresa.correo));
+    enviarSimulacro();
+  }],
+  'POST /api/simulacros/correo': [exigirPanel, async (req) => configurarCorreo(await leerJson(req))],
+  'POST /api/simulacros/prueba': [exigirPanel, async (req) => {
+    const datos = await leerJson(req);
+    try { await simulador.enviarPrueba(datos, exigirCorreo(), empresa.correo); } catch (e) { throw new ErrorHttp(e.estado ?? 400, e.message); }
+  }],
+  'POST /api/simulacros/continuar': [exigirPanel, async (req) => { await leerJson(req); enviarSimulacro(); }],
+  'POST /api/simulacros/detener': [exigirPanel, async (req) => { await leerJson(req); detenerSimulacro(); }],
   'POST /api/claves': [exigirPanel, async (req) => { db.prepare("UPDATE eventos SET resuelto = 1 WHERE tipo = 'clave' AND id = ?").run(String((await leerJson(req)).id)); }],
 };
 
@@ -270,7 +344,7 @@ const servidor = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const url = new URL(req.url, 'http://servidor');
-    const ruta = rutas[`${req.method} ${url.pathname}`];
+    const ruta = rutas[`${req.method} ${url.pathname.replace(/^\/s\/[\w-]+$/, '/s/')}`];
     if (!ruta) throw new ErrorHttp(404, 'No existe');
     const [exigir, atender] = ruta;
     exigir(req);

@@ -9,6 +9,7 @@ Guardián parte de una idea: siempre habrá alguien que haga clic. Por eso no in
 - [Reportes y bloqueo para todos](#reportes-y-bloqueo-para-todos)
 - [El vigilante de dominios parecidos](#el-vigilante-de-dominios-parecidos)
 - [Las alertas por chat](#las-alertas-por-chat)
+- [El simulador de phishing](#el-simulador-de-phishing)
 - [Qué datos salen del equipo](#qué-datos-salen-del-equipo)
 - [Úsalo en tu proyecto](#úsalo-en-tu-proyecto)
 - [Dónde está cada cosa](#dónde-está-cada-cosa)
@@ -143,6 +144,49 @@ Los avisos y reportes comunes se quedan en el panel. Un canal que suena por todo
 
 **El enlace del webhook es secreto:** quien lo tenga puede escribir en el canal. Se guarda en `servidor/datos/secretos.json`, que Git ignora, y no vuelve a mostrarse en el panel ni en los registros. El servidor solo acepta enlaces de Slack, Teams y Google Chat, para que nadie lo use para llamar a otras direcciones.
 
+## El simulador de phishing
+
+TI envía un correo falso inofensivo. Quien hace clic no pierde nada: ve qué pistas lo delataban y cómo actuar con uno real.
+
+![Lección que ve quien hace clic](leccion.png)
+
+El resultado no es una lista de culpables. Muestra qué equipos necesitan más práctica y si mejoran con el tiempo:
+
+![Resultados por equipo, con datos ficticios](simulacros.png)
+
+**El número que más importa es cuántos lo reportan.** Siempre habrá alguien que haga clic, pero basta un reporte a tiempo para bloquear el sitio para todos. Quien reporta la práctica con la extensión recibe un «Bien visto».
+
+### Límites a propósito
+
+- **Nunca pide claves.** La lección no tiene ningún campo para escribir.
+- **Solo escribe a correos de la empresa**, y el remitente también tiene que serlo. No sirve para engañar a otros.
+- **No imita marcas reales.** Las plantillas usan nombres genéricos.
+- **No guarda quién hizo clic.** El correo de cada persona se borra apenas se le envía la práctica; queda una ficha al azar y su equipo. Los equipos de menos de 5 personas se cuentan juntos.
+- **Los robots no cuentan.** Los filtros de correo abren los enlaces para revisarlos, así que el clic solo vale cuando alguien mueve el mouse, toca la pantalla o usa el teclado. Quien abre y cierra sin tocar nada tampoco se cuenta.
+
+Queda un cruce posible: quien administre los buzones y también la base de datos podría abrir el correo de cada persona y comparar las fichas. Deja por escrito que no se hará.
+
+### Cómo hacerlos bien
+
+1. Consigue la autorización por escrito. El panel guarda el nombre de quien autorizó.
+2. Avisa a los empleados que habrá simulacros, sin decir cuándo.
+3. No uses como anzuelo sueldos, despidos, bonos ni salud. Enseñan lo mismo que un paquete y rompen la confianza.
+4. No sanciones a nadie por hacer clic. Si reportar da miedo, dejarán de reportar los correos reales.
+5. Compara con cuidado: un correo más difícil sube los clics aunque el equipo haya mejorado.
+
+### Para que los correos lleguen
+
+El servidor de correo necesita una conexión cifrada; sin ella, el simulador se niega a enviar.
+
+- **Google Workspace:** usa `smtp-relay.gmail.com`, puerto 587, y registra la IP del servidor en el [servicio de retransmisión](https://knowledge.workspace.google.com/admin/gmail/advanced/route-outgoing-smtp-relay-messages-through-google).
+- **Microsoft 365:** el envío con usuario y clave [se apagará por defecto desde finales de enero de 2027](https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078). Si no lo tienes activo, usa otro servidor de correo de la empresa. Si Defender retiene las prácticas, revisa la [política de entrega avanzada](https://learn.microsoft.com/en-us/defender-office-365/advanced-delivery-policy-configure).
+
+Envíate siempre una prueba antes. Cada mensaje lleva la cabecera `X-Guardian-Simulacro`, para reconocerlo si alguien lo escala.
+
+### Cambiar o agregar correos
+
+Están en `servidor/plantillas.json`. Cada pista señala una parte con `en`: `"remitente"`, `"boton"` o el número del párrafo, contando desde 0. Reinicia el servidor después de cambiarlos y ejecuta `npm test`, que revisa que estén completos.
+
 ## Qué datos salen del equipo
 
 | Dato | ¿Sale? |
@@ -154,6 +198,7 @@ Los avisos y reportes comunes se quedan en el panel. Un canal que suena por todo
 | Nombre de un dominio reportado | Sí, a los registros públicos de dominios, para saber cuándo se creó |
 | Variantes del dominio de la empresa | Sí, desde el servidor, al DNS y a esos mismos registros |
 | Nombre del empleado y sitio donde expuso su clave | Solo si conectas un chat, a ese servicio |
+| Quién hizo clic en un simulacro | Nunca: no se guarda, solo su equipo |
 
 ## Úsalo en tu proyecto
 
@@ -193,6 +238,9 @@ Después de cualquier cambio ejecuta `npm test`: la prueba incluye imitaciones q
 | `servidor/servidor.js` | Interfaz de datos, base de datos y permisos. |
 | `servidor/vigilante.js` | Genera las variantes y busca cuáles están registradas. |
 | `servidor/chat.js` | Arma y envía las alertas a Slack, Teams o Google Chat. |
-| `servidor/panel.*` | Panel de TI. |
+| `servidor/simulador.js`, `correo.js` | Crea los simulacros y envía los correos. |
+| `servidor/plantillas.json` | Los correos de práctica y sus pistas. |
+| `servidor/simulacros.*`, `leccion.*`, `carta.js` | Página de TI para los simulacros y lección del empleado. |
+| `servidor/panel.*`, `comun.js` | Panel de TI. |
 | `servidor/empresa.json` | Marcas, sitios de confianza y sitios de acceso. |
 | `ejemplos/` | Demostración completa, y uso del detector y del vigilante por separado. |

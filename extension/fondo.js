@@ -130,7 +130,10 @@ async function revisarClave({ valor, correos, enviada }, remitente) {
 async function reportar(url) {
   let mensaje;
   try {
-    mensaje = (await registrar('reporte', url))
+    const enviado = await registrar('reporte', url);
+    const { servidor } = await ajustes();
+    if (servidor && limpiarUrl(url).startsWith(new URL('/s/', servidor).href)) return { mensaje: 'Bien visto: era un correo de práctica de tu empresa. Haz lo mismo cuando llegue uno real.' };
+    mensaje = enviado
       ? 'TI ya lo recibió. No escribas datos en ese sitio mientras lo revisan.'
       : 'Quedó guardado y se enviará a TI cuando vuelva la conexión. No escribas datos en ese sitio.';
   } catch {
