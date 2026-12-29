@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
+import { crearBuzon } from '../ejemplos/buzon.js';
 
 const datos = mkdtempSync(join(tmpdir(), 'guardian-'));
 let proceso, base, extension, panel;
@@ -131,7 +132,7 @@ test('conecta el chat, avisa las claves expuestas y nunca muestra el enlace', as
 
   slack.estado = 200;
   assert.equal((await pedir('/api/chat', panel, { enlace })).estado, 200);
-  await esperar(2); // la prueba y lo que ya estaba pendiente
+  await esperar(1); // el mensaje de prueba
   slack.recibidos.length = 0;
   const id = crypto.randomUUID();
   await evento('clave', 'https://tienda-falsa.com/entrar?token=privado', 'luis', id);
@@ -151,4 +152,43 @@ test('conecta el chat, avisa las claves expuestas y nunca muestra el enlace', as
   await evento('clave', 'https://tienda-falsa.com/entrar', 'maria');
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(slack.recibidos.length, 1);
+});
+
+test('simulacro completo: envía, enseña y cuenta sin guardar quién fue', async (t) => {
+  const { servidor: smtp, mensajes } = crearBuzon();
+  t.after(() => smtp.close());
+  await once(smtp.listen(0, '127.0.0.1'), 'listening');
+  const correo = { servidor: '127.0.0.1', puerto: smtp.address().port, usuario: 'envios', clave: 'clave-smtp', remitente: 'avisos@miempresa.com', direccion: base };
+  const personas = [0, 1, 2, 3, 4, 5].map((n) => `persona${n}@miempresa.com, Ventas`).join('\n');
+  const nuevo = { plantilla: 'paquete', personas, autorizo: 'Gerencia' };
+  for (const ruta of ['/api/simulacros', '/api/simulacros/correo', '/api/simulacros/prueba', '/api/simulacros/continuar', '/api/simulacros/detener']) assert.equal((await pedir(ruta, extension, {})).estado, 401, ruta);
+  assert.equal((await pedir('/api/simulacros', panel, nuevo)).estado, 409);
+  assert.equal((await pedir('/api/simulacros/correo', panel, { ...correo, puerto: 1 })).estado, 502);
+  assert.equal((await pedir('/api/simulacros/correo', panel, { ...correo, remitente: 'a@otra.com' })).estado, 400);
+  assert.equal((await pedir('/api/simulacros/correo', panel, correo)).estado, 200);
+  assert.equal((await pedir('/api/simulacros/prueba', panel, { plantilla: 'paquete', para: 'ana@gmail.com' })).estado, 400);
+  assert.equal((await pedir('/api/simulacros', panel, { ...nuevo, personas: `${personas}\nana@gmail.com, Ventas` })).estado, 400);
+  assert.equal((await pedir('/api/simulacros', panel, nuevo)).estado, 200);
+  for (let i = 0; mensajes.length < 6 && i < 60; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(mensajes.length, 6);
+
+  const enlaces = mensajes.map((m) => m.texto.match(/http\S+/)[0]), ficha = enlaces[0].split('/').pop();
+  const pagina = await fetch(enlaces[0]);
+  assert.equal(pagina.status, 200);
+  assert.doesNotMatch(await pagina.text(), /<input|<form/);
+  const ver = async () => (await pedir('/api/simulacros', panel)).datos;
+  assert.equal((await ver()).simulacros[0].clic, 0, 'abrir el enlace sin una persona no cuenta');
+  assert.equal((await pedir(`/api/leccion?ficha=${ficha}`)).datos.plantilla.id, 'paquete');
+  assert.equal((await pedir('/api/leccion?ficha=otra')).estado, 404);
+  await pedir('/api/leccion', undefined, { ficha, paso: 'leyo' });
+  await pedir('/api/leccion', undefined, { ficha: enlaces[2].split('/').pop(), paso: 'reporto' });
+  const casos = (await pedir('/api/resumen', panel)).datos.pendientes.length;
+  assert.equal((await evento('reporte', enlaces[1], 'persona1@miempresa.com')).estado, 200);
+
+  const datos = await ver();
+  assert.partialDeepStrictEqual(datos.simulacros[0], { enviados: 6, clic: 1, leyo: 1, reporto: 1 });
+  assert.ok(!JSON.stringify(datos).includes('clave-smtp') && !/persona\d/.test(JSON.stringify(datos)));
+  const resumen = (await pedir('/api/resumen', panel)).datos;
+  assert.equal(resumen.pendientes.length, casos, 'el simulacro reportado no crea un caso');
+  assert.ok(!JSON.stringify(resumen).includes('persona1@'));
 });
