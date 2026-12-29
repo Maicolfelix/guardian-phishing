@@ -78,3 +78,7 @@ Reinicia el servidor después de cambiarlo.
 ## Pruebas
 
 `npm test`
+
+## Licencia
+
+[MIT](LICENSE). Puedes usarlo, modificarlo y compartirlo si conservas el aviso de autoría.
