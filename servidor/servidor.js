@@ -5,11 +5,13 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analizar, dominioBase, esDe, limpiarUrl } from '../extension/detector.js';
+import { crearTablas, vigilar } from './vigilante.js';
 
 const AQUI = import.meta.dirname;
 const PUERTO = Number(process.env.PUERTO ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DATOS = process.env.DATOS ?? join(AQUI, 'datos');
+const SIN_CONSULTAS = !!process.env.SIN_CONSULTAS; // no preguntar nada a internet
 
 mkdirSync(DATOS, { recursive: true });
 const empresa = JSON.parse(readFileSync(process.env.EMPRESA ?? join(AQUI, 'empresa.json'), 'utf8'));
@@ -40,6 +42,8 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS registros (dominio TEXT PRIMARY KEY, creado TEXT);
 `);
 
+crearTablas(db);
+
 class ErrorHttp extends Error {
   constructor(estado, mensaje) { super(mensaje); this.estado = estado; }
 }
@@ -64,17 +68,45 @@ async function servidorRdap(terminacion) {
 
 // La fecha de registro es de las mejores pistas: casi todo el phishing usa dominios de pocos días.
 async function consultarRegistro(dominio) {
-  if (process.env.SIN_RDAP || esDe(dominio, oficiales) || !/^[a-z0-9.-]+\.[a-z][a-z0-9-]+$/.test(dominio)) return;
-  if (db.prepare('SELECT 1 FROM registros WHERE dominio = ?').get(dominio)) return;
+  if (SIN_CONSULTAS || esDe(dominio, oficiales) || !/^[a-z0-9.-]+\.[a-z][a-z0-9-]+$/.test(dominio)) return;
+  const guardado = db.prepare('SELECT creado FROM registros WHERE dominio = ?').get(dominio);
+  if (guardado) return guardado.creado;
   try {
     const base = await servidorRdap(dominio.split('.').at(-1));
     if (!base) return;
     const r = await fetch(new URL(`domain/${dominio}`, base), { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return;
     const creado = (await r.json()).events?.find((e) => e.eventAction === 'registration')?.eventDate;
-    if (!Number.isNaN(Date.parse(creado))) db.prepare('INSERT OR IGNORE INTO registros VALUES (?, ?)').run(dominio, creado);
+    if (Number.isNaN(Date.parse(creado))) return;
+    db.prepare('INSERT OR IGNORE INTO registros VALUES (?, ?)').run(dominio, creado);
+    return creado;
   } catch { /* sin fecha de registro el caso se muestra igual */ }
 }
+
+// ---------- Vigilante de dominios parecidos ----------
+
+const vigilancia = { revisando: false, error: '' };
+
+async function vigilarTodo(yaMismo = false) {
+  if (vigilancia.revisando || SIN_CONSULTAS) return;
+  const ayer = new Date(Date.now() - 86_400_000).toISOString();
+  const reciente = db.prepare('SELECT 1 FROM revisiones WHERE original = ? AND fecha > ?');
+  const dominios = (empresa.vigilar ?? []).filter((d) => yaMismo || !reciente.get(d, ayer));
+  if (!dominios.length) return;
+  Object.assign(vigilancia, { revisando: true, error: '' });
+  try {
+    for (const d of dominios) await vigilar(db, d, { oficiales, fechaRegistro: consultarRegistro });
+  } catch (e) {
+    vigilancia.error = e.message;
+    console.error('Vigilante:', e.message);
+  } finally {
+    vigilancia.revisando = false;
+  }
+}
+
+// Dominios parecidos que todavía no tienen una decisión. Primero los que ya tienen correo y los más recientes.
+const parecidos = () => db.prepare(`SELECT v.*, r.creado FROM vigilados v LEFT JOIN registros r USING (dominio)
+  WHERE dominio NOT IN (SELECT dominio FROM decisiones) ORDER BY v.correo DESC, r.creado DESC, dominio`).all();
 
 function guardarEvento({ id, tipo, url, usuario }) {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new ErrorHttp(400, 'Falta el identificador del evento');
@@ -118,8 +150,20 @@ function resumen() {
     FROM eventos e LEFT JOIN decisiones d USING (dominio) LEFT JOIN registros r USING (dominio)
     GROUP BY e.dominio ORDER BY ultima DESC LIMIT 200`).all()
     .map((c) => ({ ...c, ...analizar(`https://${c.host}/`, base), oficial: esDe(c.dominio, oficiales) }));
+  const vigilados = parecidos();
+  for (const c of casos) c.vigilado = vigilados.find((v) => v.dominio === c.dominio);
+  const conEventos = new Set(casos.map((c) => c.dominio));
+  const descubiertos = vigilados.filter((v) => v.nuevo && !conEventos.has(v.dominio)).map((v) => ({
+    dominio: v.dominio, creado: v.creado, abrieron: 0, reportaron: 0, siguieron: 0, vigilado: v,
+    ...analizar(`https://${v.dominio}/`, base), real: v.original,
+  }));
   return {
     empresa: empresa.empresa,
+    vigilante: {
+      ...vigilancia,
+      revisiones: (empresa.vigilar ?? []).map((original) => ({ original, ...db.prepare('SELECT fecha, probados FROM revisiones WHERE original = ?').get(original) })),
+      existentes: vigilados.filter((v) => !v.nuevo),
+    },
     claves: db.prepare("SELECT id, usuario, host, fecha FROM eventos WHERE tipo = 'clave' AND NOT resuelto ORDER BY fecha DESC").all(),
     // Quien entró a pesar del aviso generó dos eventos: cuenta como riesgo y no como frenado.
     actividad: db.prepare(`
@@ -128,7 +172,7 @@ function resumen() {
       SELECT dia, MAX(0, TOTAL(tipo IN ('aviso', 'bloqueo')) - TOTAL(tipo = 'ignoro')) AS frenados, TOTAL(tipo IN ('ignoro', 'clave')) AS riesgos
       FROM dias LEFT JOIN eventos ON date(fecha, 'localtime') = dia AND fecha >= date('now', '-15 days') GROUP BY dia ORDER BY dia`).all(),
     // Un sitio marcado como seguro vuelve a la lista si alguien lo reporta de nuevo: pudieron hackearlo después.
-    pendientes: casos.filter((c) => !c.lista || (c.lista === 'confiable' && c.nuevos > 0)),
+    pendientes: [...casos.filter((c) => !c.lista || (c.lista === 'confiable' && c.nuevos > 0)), ...descubiertos],
     decisiones: db.prepare(`SELECT d.*, (SELECT COUNT(*) FROM eventos e WHERE e.tipo = 'bloqueo'
       AND (e.host = d.dominio OR e.host LIKE '%.' || d.dominio)) AS detenidos FROM decisiones d ORDER BY fecha DESC`).all(),
   };
@@ -172,6 +216,7 @@ const rutas = {
   'GET /api/resumen': [exigirPanel, resumen],
   'GET /api/caso': [exigirPanel, (_, url) => db.prepare('SELECT tipo, url, usuario, fecha FROM eventos WHERE dominio = ? ORDER BY fecha DESC LIMIT 50').all(url.searchParams.get('dominio') ?? '')],
   'POST /api/decisiones': [exigirPanel, async (req) => { decidir(await leerJson(req)); }],
+  'POST /api/vigilar': [exigirPanel, async (req) => { await leerJson(req); vigilarTodo(true); }],
   'POST /api/claves': [exigirPanel, async (req) => { db.prepare("UPDATE eventos SET resuelto = 1 WHERE tipo = 'clave' AND id = ?").run(String((await leerJson(req)).id)); }],
 };
 
@@ -199,4 +244,6 @@ const servidor = createServer(async (req, res) => {
 servidor.listen(PUERTO, HOST, () => {
   console.log(`Panel de TI: http://${HOST}:${servidor.address().port}  (usuario: ti)`);
   console.log(`Las claves del panel y de la extensión están en ${rutaSecretos}`);
+  vigilarTodo();
+  setInterval(() => vigilarTodo(), 3_600_000); // cada hora mira si ya pasó un día desde la última revisión
 });

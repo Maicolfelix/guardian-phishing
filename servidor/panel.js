@@ -78,6 +78,7 @@ function verCaso(c, destacado = false) {
           el('td', {}, hace(e.fecha)), el('td', {}, e.usuario), el('td', {}, TIPOS[e.tipo]), el('td', { className: 'direccion' }, e.url))))));
     },
   }, el('summary', {}, 'Ver quién y cuándo'), el('div', { className: 'tabla' }));
+  const v = c.vigilado;
 
   return el(destacado ? 'div' : 'li', { className: destacado ? '' : 'caso' },
     destacado ? direccion(c.host, c.real, true) : el('h3', {}, direccion(c.host, c.real)),
@@ -85,12 +86,34 @@ function verCaso(c, destacado = false) {
     c.lista && el('p', { className: 'alerta' }, 'Lo marcaste como seguro, pero alguien lo reportó de nuevo.'),
     c.oficial && el('p', {}, 'Es un sitio oficial y no se puede bloquear completo. Revisa en el detalle qué página reportaron.'),
     dias !== null && el('p', { className: dias < 60 ? 'alerta' : 'hechos' }, `Este dominio se registró ${hace(c.creado)}${dias < 60 ? '. Es muy nuevo.' : '.'}`),
-    el('p', { className: 'hechos' }, `${hechos}. Última vez: ${hace(c.ultima)}.`),
+    v?.correo ? el('p', { className: 'alerta' }, 'Ya tiene el correo activado: podrían usarlo para escribirles a tus empleados o clientes.') : null,
+    el('p', { className: 'hechos' }, hechos ? `${hechos}. Última vez: ${hace(c.ultima)}.` : `Lo encontró el vigilante ${hace(v.visto)}. Nadie de la empresa lo ha abierto.`),
     el('div', { className: 'acciones' },
       !c.oficial && boton('Bloquear para todos', 'principal', () => bloquear(c.dominio)),
       boton(c.oficial ? 'Cerrar el caso' : 'Marcar como seguro', '', () => hacer('/api/decisiones', { dominio: c.dominio, lista: 'confiable' }, `${c.dominio} quedó marcado como seguro.`)),
       c.dominio !== c.host && !c.oficial && el('small', {}, 'La decisión cubre todo ', direccion(c.dominio))),
-    detalle);
+    hechos && detalle);
+}
+
+function verVigilante({ revisando, error, revisiones, existentes }) {
+  if (!revisiones.length) return null;
+  return el('section', {},
+    el('h2', {}, 'Vigilante de dominios'),
+    ...revisiones.map((r) => el('p', {}, r.fecha
+      ? `Revisó ${r.probados.toLocaleString('es')} direcciones parecidas a ${r.original} ${hace(r.fecha)}.`
+      : `Todavía no ha revisado ${r.original}.`)),
+    error && el('p', { className: 'alerta' }, error),
+    el('div', { className: 'acciones' }, el('button', {
+      type: 'button', disabled: revisando,
+      onclick: () => hacer('/api/vigilar', {}, 'El vigilante está revisando. Suele tardar menos de un minuto.'),
+    }, revisando ? 'Revisando…' : 'Revisar ahora')),
+    existentes.length > 0 && el('details', { open: abiertos.has('vigilante'), ontoggle: (e) => abiertos[e.target.open ? 'add' : 'delete']('vigilante') },
+      el('summary', {}, existentes.length === 1 ? 'Ver 1 que ya existía' : `Ver ${existentes.length} que ya existían`),
+      el('p', { className: 'hechos' }, 'Llevan tiempo registrados y pueden ser legítimos. Bloquea solo los que reconozcas como un riesgo.'),
+      el('ul', {}, ...existentes.map((v) => el('li', { className: 'decidido' },
+        direccion(v.dominio, v.original),
+        el('p', {}, [v.creado && `Registrado en ${new Date(v.creado).getFullYear()}`, v.correo ? 'con correo activado' : 'sin correo'].filter(Boolean).join(', ')),
+        boton('Bloquear', 'discreto', () => bloquear(v.dominio)))))));
 }
 
 const verDecision = (d) => el('li', { className: 'decidido' },
@@ -149,6 +172,7 @@ async function actualizar() {
         resto.length ? el('ul', {}, ...resto.map((c) => verCaso(c))) : el('p', { className: 'vacio' }, 'Nada más por ahora.')),
       el('div', {},
         verActividad(datos.actividad),
+        verVigilante(datos.vigilante),
         el('section', {}, el('h2', {}, 'Decididos'),
           datos.decisiones.length ? el('ul', {}, ...datos.decisiones.map(verDecision)) : el('p', { className: 'vacio' }, 'Aquí verás los sitios que bloquees o marques como seguros.')))),
   ].filter(Boolean));

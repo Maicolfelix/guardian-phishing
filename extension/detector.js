@@ -31,6 +31,7 @@ const esqueleto = (texto) => texto.toLowerCase().normalize('NFKD').replace(/[\u0
 const CARNADA = [
   'login', 'signin', 'acceso', 'ingreso', 'cuenta', 'account', 'secur', 'segur', 'verif', 'valida', 'soporte', 'support',
   'update', 'actualiz', 'factura', 'invoice', 'pago', 'premio', 'bono', 'clave', 'password', 'portal', 'ayuda', 'help', 'online', 'linea',
+  'client', 'empleado', 'nomina', 'correo',
 ].map(esqueleto);
 
 const IP = /^(\d+\.){3}\d+$|^\[/;
@@ -142,6 +143,9 @@ export function limpiarUrl(url) {
 
 // Compara la dirección con la real, letra por letra: [['micros', true], ['0', false], ['ft', true], ...].
 export function diferencias(host, real) {
+  // Mismo nombre con otra terminación: se marca la terminación completa.
+  const nombre = real.slice(0, real.indexOf('.') + 1);
+  if (host.startsWith(nombre) && !host.startsWith(real)) return [[nombre, true], [host.slice(nombre.length), false]];
   const comun = Array.from({ length: host.length + 1 }, () => new Array(real.length + 1).fill(0));
   for (let i = host.length - 1; i >= 0; i--) {
     for (let j = real.length - 1; j >= 0; j--) {

@@ -58,4 +58,6 @@ test('marca las letras que cambian', () => {
   assert.equal(marcar('micros0ft-login.com', 'microsoft.com'), 'micros[0]ft[-login].com');
   assert.equal(marcar('bancolombia.com.verificar.xyz', 'bancolombia.com'), 'bancolombia.com[.verificar.xyz]');
   assert.equal(marcar('bancolomba.com', 'bancolombia.com'), 'bancolomba.com');
+  assert.equal(marcar('bancolombia.org', 'bancolombia.com'), 'bancolombia.[org]');
+  assert.equal(marcar('bancolombia.com.co', 'bancolombia.com'), 'bancolombia.com[.co]');
 });

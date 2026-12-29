@@ -7,6 +7,7 @@ Guardián parte de una idea: siempre habrá alguien que haga clic. Por eso no in
 - [Cómo reconoce una imitación](#cómo-reconoce-una-imitación)
 - [Cómo protege la clave sin guardarla](#cómo-protege-la-clave-sin-guardarla)
 - [Reportes y bloqueo para todos](#reportes-y-bloqueo-para-todos)
+- [El vigilante de dominios parecidos](#el-vigilante-de-dominios-parecidos)
 - [Qué datos salen del equipo](#qué-datos-salen-del-equipo)
 - [Úsalo en tu proyecto](#úsalo-en-tu-proyecto)
 - [Dónde está cada cosa](#dónde-está-cada-cosa)
@@ -102,6 +103,28 @@ sequenceDiagram
 - **Bloqueo.** Lo aplica el propio navegador (`declarativeNetRequest`), también dentro de otras páginas.
 - **Errores de TI.** El panel no deja bloquear un sitio oficial de la empresa. Y si alguien vuelve a reportar un sitio marcado como seguro, el caso se reabre: pudieron hackearlo después.
 
+## El vigilante de dominios parecidos
+
+Un ataque suele empezar días antes del primer correo, cuando el estafador registra una dirección parecida a la de la empresa. El vigilante la busca en ese momento.
+
+![Dominios encontrados por el vigilante, con datos ficticios](vigilante.png)
+
+1. **Imagina.** Genera cerca de 1.000 variantes del dominio: letras cambiadas (`rniempresa.com`), otras terminaciones (`miempresa.co`) y palabras de carnada (`miempresa-pagos.com`).
+2. **Pregunta.** Consulta al DNS cuáles están registradas. Un dominio registrado tiene servidores de nombres aunque todavía no tenga página, así que lo ve antes de que el sitio falso exista.
+3. **Compara.** Una vez al día repite la búsqueda y lleva al panel solo lo que merece atención.
+
+Un nombre común puede tener decenas de parecidos legítimos, y alertar por todos haría que nadie mirara las alertas. Por eso solo avisa cuando:
+
+- el dominio se registró hace menos de 90 días;
+- apareció después de la primera revisión y no se conoce su fecha de registro;
+- llevaba tiempo dormido y **activó el correo**, señal de que podrían usarlo para escribir.
+
+Los demás quedan en una lista aparte, para revisarlos con calma.
+
+Al bloquearlo, los empleados quedan protegidos, pero los clientes no. Si el dominio ya se usa para engañar, busca su registrador en [lookup.icann.org](https://lookup.icann.org) y escribe a su contacto de abuso para pedir que lo den de baja.
+
+**Si el DNS falla**, la revisión no cuenta y se intenta de nuevo más tarde. De lo contrario, todo lo que no respondió parecería nuevo al día siguiente. También se niega a trabajar con redes cuyo DNS dice que existe cualquier dominio.
+
 ## Qué datos salen del equipo
 
 | Dato | ¿Sale? |
@@ -111,6 +134,7 @@ sequenceDiagram
 | Sitio reportado o que disparó una alerta | Sí, al servidor de la empresa, sin parámetros |
 | Correo del empleado | Sí, junto a cada evento, para que TI pueda ayudarle |
 | Nombre de un dominio reportado | Sí, a los registros públicos de dominios, para saber cuándo se creó |
+| Variantes del dominio de la empresa | Sí, desde el servidor, al DNS y a esos mismos registros |
 
 ## Úsalo en tu proyecto
 
@@ -148,6 +172,7 @@ Después de cualquier cambio ejecuta `npm test`: la prueba incluye imitaciones q
 | `extension/aviso.*`, `ventana.*`, `ajustes.*` | Pantallas de aviso, botón y conexión. |
 | `extension/politica.json` | Campos que TI puede configurar a distancia. |
 | `servidor/servidor.js` | Interfaz de datos, base de datos y permisos. |
+| `servidor/vigilante.js` | Genera las variantes y busca cuáles están registradas. |
 | `servidor/panel.*` | Panel de TI. |
 | `servidor/empresa.json` | Marcas, sitios de confianza y sitios de acceso. |
-| `ejemplos/` | Demostración completa y uso del detector por separado. |
+| `ejemplos/` | Demostración completa, y uso del detector y del vigilante por separado. |
