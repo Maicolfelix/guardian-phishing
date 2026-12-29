@@ -13,7 +13,27 @@ Extensión para Chrome y Edge, con un panel para el equipo de TI. No usa depende
 
 ![Panel de TI](docs/panel.png)
 
-## Probarlo en tu equipo
+## Ejemplos
+
+**Demostración completa**, con sitios falsos inofensivos que solo existen en tu equipo:
+
+```
+npm run demo
+```
+
+Abre http://localhost:9990 y sigue la guía: cinco pasos para ver el aviso, el reporte, la alerta de clave y el bloqueo.
+
+**Solo el detector**, desde la consola y sin instalar nada:
+
+```
+$ node ejemplos/revisar.js micros0ft-login.com bancolombia.com
+sospechoso  micros[0]ft[-login].com              Se parece a microsoft, pero su dirección real es microsoft.com.
+ok          bancolombia.com
+```
+
+**[Cómo funciona por dentro](docs/como-funciona.md)**: qué trucos detecta, cómo protege la clave sin guardarla y cómo usar el detector en otro proyecto.
+
+## Usarlo con los datos de tu empresa
 
 1. Edita `servidor/empresa.json` (ver abajo).
 2. Ejecuta `npm start` y abre http://127.0.0.1:8787. El usuario es `ti` y la clave es `clavePanel`, en `servidor/datos/secretos.json`.

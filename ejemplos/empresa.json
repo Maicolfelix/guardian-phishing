@@ -1,0 +1,14 @@
+{
+  "empresa": "Empresa de ejemplo",
+  "correo": "miempresa.com",
+  "cambiarClave": "",
+  "acceso": ["miempresa.localhost"],
+  "marcas": [
+    { "nombre": "microsoft", "dominios": ["microsoft.com", "microsoftonline.com", "live.com"] },
+    { "nombre": "google", "dominios": ["google.com", "google.com.co", "google.es"] },
+    { "nombre": "paypal", "dominios": ["paypal.com"] },
+    { "nombre": "bancolombia", "dominios": ["bancolombia.com", "bancolombia.com.co"] },
+    { "nombre": "nequi", "dominios": ["nequi.com.co", "nequi.com"] }
+  ],
+  "confiables": ["sharepoint.com", "slack.com"]
+}

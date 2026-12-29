@@ -12,7 +12,7 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const DATOS = process.env.DATOS ?? join(AQUI, 'datos');
 
 mkdirSync(DATOS, { recursive: true });
-const empresa = JSON.parse(readFileSync(join(AQUI, 'empresa.json'), 'utf8'));
+const empresa = JSON.parse(readFileSync(process.env.EMPRESA ?? join(AQUI, 'empresa.json'), 'utf8'));
 
 const rutaSecretos = join(DATOS, 'secretos.json');
 if (!existsSync(rutaSecretos)) {

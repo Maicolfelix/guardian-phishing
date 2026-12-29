@@ -1,0 +1,153 @@
+# Cómo funciona
+
+Guardián parte de una idea: siempre habrá alguien que haga clic. Por eso no intenta que nadie se equivoque, sino que **un clic no termine en un robo**. Actúa en tres momentos: antes de entrar a un sitio falso, cuando alguien escribe su clave donde no debe y cuando alguien sospecha y avisa.
+
+- [Las piezas](#las-piezas)
+- [Qué pasa cuando alguien abre un enlace](#qué-pasa-cuando-alguien-abre-un-enlace)
+- [Cómo reconoce una imitación](#cómo-reconoce-una-imitación)
+- [Cómo protege la clave sin guardarla](#cómo-protege-la-clave-sin-guardarla)
+- [Reportes y bloqueo para todos](#reportes-y-bloqueo-para-todos)
+- [Qué datos salen del equipo](#qué-datos-salen-del-equipo)
+- [Úsalo en tu proyecto](#úsalo-en-tu-proyecto)
+- [Dónde está cada cosa](#dónde-está-cada-cosa)
+
+## Las piezas
+
+```mermaid
+flowchart LR
+  subgraph Equipo del empleado
+    C[contenido.js<br>observa los campos de clave] --> F[fondo.js<br>decide y registra]
+    F --> A[aviso.html<br>explica el riesgo]
+  end
+  F -- reportes y alertas --> S[(Servidor)]
+  S -- marcas y bloqueos, cada minuto --> F
+  T[Panel de TI] -- decide --> S
+```
+
+- **La extensión** corre en el navegador de cada persona. Decide en el propio equipo, sin preguntarle a nadie, y por eso responde al instante y funciona sin conexión.
+- **El servidor** reúne los reportes y reparte la lista de sitios bloqueados. Es un solo archivo de Node con una base SQLite.
+- **El panel** es la página donde TI ve qué pasa y toma decisiones.
+
+## Qué pasa cuando alguien abre un enlace
+
+```mermaid
+flowchart TD
+  U[Se abre una dirección] --> B{¿TI la bloqueó?}
+  B -- sí --> X[Pantalla azul, sin opción de entrar]
+  B -- no --> O{¿Es un sitio oficial<br>o de confianza?}
+  O -- sí --> P[Entra normal]
+  O -- no --> I{¿Es un número IP público<br>o imita a una marca?}
+  I -- no --> P
+  I -- sí --> W[Aviso amarillo con las letras falsas]
+  W --> S[Sale]
+  W --> E[Entra de todas formas<br>y TI lo ve en el panel]
+```
+
+La extensión revisa dos veces: antes de cargar la página y cuando cambia la dirección. La segunda revisión cubre los acortadores y las redirecciones, donde el enlace parece inocente y el destino no lo es.
+
+## Cómo reconoce una imitación
+
+Todo está en [`extension/detector.js`](../extension/detector.js). Recibe una dirección y una lista de marcas con sus dominios reales, y busca estos trucos:
+
+| Truco | Ejemplo | Cómo lo descubre |
+|---|---|---|
+| Caracteres que se ven iguales | `micros0ft.com`, `rnicrosoft.com` | Convierte cada palabra a un «esqueleto»: `0` pasa a `o`, `1` e `i` pasan a `l`, y `rn` pasa a `m`. Si dos palabras tienen el mismo esqueleto, se confunden a la vista. |
+| Letras de otros alfabetos | `pаypal.com`, con una `а` cirílica | Descifra el formato `xn--` que usa el navegador y aplica el mismo esqueleto. |
+| Letras cambiadas de lugar, sobrantes o faltantes | `gogole.com`, `bancolomba.com` | Cuenta cuántos cambios separan las dos palabras. Tolera 1 en marcas de 6 letras o más, y 2 en las de 10 o más. |
+| La marca más una palabra de carnada | `bancolombiaseguro.com` | Busca la marca junto a palabras como *login*, *cuenta*, *factura* o *premio*. |
+| La marca en el lugar equivocado | `bancolombia.com.verificar.xyz` | Revisa todas las partes de la dirección. El dueño real es siempre el final: aquí, `verificar.xyz`. |
+| La marca en un hosting gratuito | `bancolombia.web.app` | Es el mismo control, y sabe que en esos servicios cada subdominio tiene un dueño distinto. |
+| Un número en lugar de un nombre | `http://203.0.113.9/` | Avisa con las direcciones IP públicas. Las de la red interna pasan. |
+
+Para resaltar las letras falsas compara la dirección con la real, letra por letra, y marca lo que no coincide: `micros[0]ft[-login].com`.
+
+**Por qué avisa en vez de bloquear.** Una regla así puede equivocarse con un sitio legítimo. Por eso la persona puede continuar, y TI puede marcarlo como seguro para que nadie vuelva a ver ese aviso. Solo lo que TI bloquea queda cerrado del todo.
+
+## Cómo protege la clave sin guardarla
+
+El peor caso es que alguien escriba su clave de la empresa en un sitio falso con un nombre que no imita a nadie. Ningún detector de nombres lo vería, así que la extensión vigila la clave y no el sitio.
+
+1. **Aprende.** Cuando la persona inicia sesión en un sitio de la lista `acceso` y en la página aparece un correo de la empresa, la extensión calcula una **huella** de la clave. Si es una cuenta personal, no hace nada.
+2. **Compara.** Cuando alguien escribe una clave en cualquier otro sitio, calcula su huella y la compara.
+3. **Actúa.** Si coinciden, cierra la página, pide cambiar la clave y le avisa a TI.
+
+Una huella permite comprobar una clave, pero no leerla. Se calcula con PBKDF2 y 600.000 repeticiones para que adivinarla por fuerza bruta sea muy lento, y con un valor aleatorio propio de cada equipo. Nunca se envía al servidor.
+
+Tres detalles que importan:
+
+- **Una página no puede usar la extensión para adivinar la clave.** Solo cuentan las teclas reales, no las simuladas por código (`event.isTrusted`).
+- **Las páginas web no pueden leer lo que guarda la extensión.** El almacenamiento está cerrado para ellas.
+- **También vigila campos disfrazados**, como un campo de texto que solo muestra puntos.
+
+El límite: la alerta llega cuando la clave ya se escribió, y una página maliciosa pudo capturarla. Por eso siempre pide cambiarla, y por eso conviene usar además **passkeys**, que no se pueden escribir en un sitio falso.
+
+## Reportes y bloqueo para todos
+
+```mermaid
+sequenceDiagram
+  participant E as Empleado
+  participant X as Extensión
+  participant S as Servidor
+  participant T as TI
+  E->>X: Clic derecho, «Reportar enlace»
+  X->>X: Saca el destino real y quita parámetros
+  X->>S: Envía el reporte (o lo guarda si no hay red)
+  T->>S: Ve el caso y lo bloquea
+  S->>X: Entrega la lista nueva, cada minuto
+  X->>E: El sitio queda cerrado para todos
+```
+
+- **Enlaces envueltos.** Outlook, Google y otros servicios cambian los enlaces por uno propio. La extensión saca el destino real antes de reportar.
+- **Sin conexión.** Cada evento se guarda primero y se envía después. Lleva un identificador único, así que un reintento no lo duplica.
+- **Bloqueo.** Lo aplica el propio navegador (`declarativeNetRequest`), también dentro de otras páginas.
+- **Errores de TI.** El panel no deja bloquear un sitio oficial de la empresa. Y si alguien vuelve a reportar un sitio marcado como seguro, el caso se reabre: pudieron hackearlo después.
+
+## Qué datos salen del equipo
+
+| Dato | ¿Sale? |
+|---|---|
+| Clave o su huella | Nunca |
+| Historial de navegación | Nunca |
+| Sitio reportado o que disparó una alerta | Sí, al servidor de la empresa, sin parámetros |
+| Correo del empleado | Sí, junto a cada evento, para que TI pueda ayudarle |
+| Nombre de un dominio reportado | Sí, a los registros públicos de dominios, para saber cuándo se creó |
+
+## Úsalo en tu proyecto
+
+El detector no depende del resto. Sirve en un bot, un filtro de correo o un formulario:
+
+```js
+import { analizar } from './extension/detector.js';
+
+const config = {
+  marcas: [{ nombre: 'mitienda', dominios: ['mitienda.com'] }],
+  confiables: [], // sitios que nunca deben dar aviso
+  acceso: [],     // sitios donde se permite la clave corporativa
+};
+
+analizar('https://mit1enda-pagos.com', config);
+// { nivel: 'sospechoso', real: 'mitienda.com', host: 'mit1enda-pagos.com', razon: 'Se parece a mitienda, pero …' }
+```
+
+Para ajustarlo:
+
+- **Más marcas:** agrégalas en `empresa.json`. Las de menos de 5 letras solo se detectan como palabra completa, para no dar avisos falsos.
+- **Más palabras de carnada:** lista `CARNADA`.
+- **Más caracteres parecidos:** tabla `PARECIDOS`.
+- **Más servicios de hosting:** lista `HOSTING`.
+
+Después de cualquier cambio ejecuta `npm test`: la prueba incluye imitaciones que debe detectar y sitios legítimos que debe dejar pasar.
+
+## Dónde está cada cosa
+
+| Archivo | Qué hace |
+|---|---|
+| `extension/detector.js` | Reconoce imitaciones y limpia enlaces. Lo usan la extensión y el servidor. |
+| `extension/fondo.js` | Cerebro de la extensión: avisos, clave, reportes y sincronización. |
+| `extension/contenido.js` | Observa los campos de clave en cada página. |
+| `extension/aviso.*`, `ventana.*`, `ajustes.*` | Pantallas de aviso, botón y conexión. |
+| `extension/politica.json` | Campos que TI puede configurar a distancia. |
+| `servidor/servidor.js` | Interfaz de datos, base de datos y permisos. |
+| `servidor/panel.*` | Panel de TI. |
+| `servidor/empresa.json` | Marcas, sitios de confianza y sitios de acceso. |
+| `ejemplos/` | Demostración completa y uso del detector por separado. |
